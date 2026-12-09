@@ -4,9 +4,9 @@ const { CSS, esc, itemKey } = require('./render');
 const EXTRA = `
 :root{--bg:#0b1016;--bg2:#111823;--card:#141b25;--line:#28323f;--txt:#eaf0f7;--dim:#a6b6c8;--hot:#ff4d4f;--hot2:#ff9f43}
 body{background:var(--bg);color:var(--txt)}
-.top{background:var(--card);border-bottom:1px solid var(--line)}
-.top .brand,.top .brand span{color:var(--txt)}
-.top .live{color:var(--dim)}
+header.top{background:var(--card);border-bottom:1px solid var(--line)}
+header.top .brand,header.top .brand span{color:var(--txt)}
+header.top .live{color:var(--dim)}
 .acard h2{color:var(--txt)}
 .acard p.hint,details summary{color:var(--dim)}
 .admin{padding:16px 0 60px}
