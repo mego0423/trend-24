@@ -416,8 +416,8 @@ ${s.matches ? matchesSection(d.fixtures) : ''}
   <footer>
     <div><b>ترند ٢٤</b> (Trend 24) — بيجمع من جوجل ترند (مصر والخليج والعالم العربي والعالم)، الجزيرة، BBC عربي، CNN عربي، جوجل نيوز، اليوم السابع، تروجيمنج وVGA4A وعرب هاردوير للألعاب، ستيم، وويكيبيديا العربية.</div>
     <div>آخر تحديث ${esc(updated)} بتوقيت القاهرة · ${cfg && cfg.live ? 'بتتحدث لوحدها أول ما تفتح الصفحة' : 'بيتحدث لوحده كل ١٠ دقايق'}</div>
-    ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
     <div class="health">${d.health.map((h) => `<span class="${h.ok ? '' : 'bad'}">${esc(h.name)} ${h.ok ? h.count : 'متعطل'}</span>`).join('')}</div>
+    ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
   </footer>
 </main>
 <script>
