@@ -111,9 +111,10 @@ function hash(pw, salt) {
 function ensurePassword() {
   const c = load();
   if (process.env.ADMIN_PASSWORD) {
-    if (!c.passwordHash || !verify(process.env.ADMIN_PASSWORD)) {
+    const envPw = String(process.env.ADMIN_PASSWORD).trim();
+    if (!c.passwordHash || !verify(envPw)) {
       c.salt = crypto.randomBytes(16).toString('hex');
-      c.passwordHash = hash(process.env.ADMIN_PASSWORD, c.salt);
+      c.passwordHash = hash(envPw, c.salt);
       save();
     }
     return null;
