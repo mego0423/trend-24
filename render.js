@@ -23,7 +23,8 @@ function ago(ts) {
   if (s < 172800) return 'امبارح';
   return 'قبل ' + Math.round(s / 86400) + ' يوم';
 }
-function shareUrl(title, url) { return 'https://wa.me/?text=' + encodeURIComponent(title + '\n' + url); }
+const SITE_URL = process.env.SITE_URL || 'https://trend-24.onrender.com';
+function shareUrl(title, url) { return 'https://wa.me/?text=' + encodeURIComponent(title + '\n' + SITE_URL + '/'); }
 function clock(ts) {
   try { return new Date(ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }); }
   catch { return ''; }
@@ -102,38 +103,44 @@ function newsHook(n) {
 }
 
 function trendCard(it, big) {
-  const img = it.image ? ' style="background-image:url(\'' + esc(it.image) + '\')"' : '';
+  const img = it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
   const rel = it.news && it.news[0];
-  return `
-  <article class="card${big ? ' big' : ''}">
-    <div class="thumb${it.image ? '' : ' empty'}"${img}><span class="rank">${it.rank}</span></div>
-    <div class="cbody">
-      <h3><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a></h3>
-      <p class="hook">${esc(trendHook(it))}</p>
-      ${rel
-        ? `<p class="rel"><a href="${esc(rel.url)}" target="_blank" rel="noopener">${esc(rel.title)}</a>${rel.source ? ` <span class="src">— ${esc(rel.source)}</span>` : ''}</p>`
-        : ''}
-      <div class="meta">
-        <span class="heat">${esc(it.trafficLabel || 'ترند')} بحث</span>
-        <a class="wa" href="${esc(shareUrl(it.title, it.url))}" target="_blank" rel="noopener" aria-label="شير على واتساب">شير</a>
+  if (big) {
+    return `<a class="lcard" href="${esc(it.url)}" target="_blank" rel="noopener">
+      <span class="rankchip">${it.rank}</span>
+      ${img || '<div class="noimg"></div>'}
+      <div class="lbody">
+        <h3>${esc(it.title)}</h3>
+        <p class="hook">${esc(trendHook(it))}</p>
+        ${rel ? `<p class="rel"><span class="relsrc">${esc(rel.source || 'خبر')}</span> ${esc(clip(rel.title, 70))}</p>` : ''}
+        <div class="lmeta"><span class="heat">${esc(it.trafficLabel || 'ترند')} بحث</span>
+          <span class="wa" role="button" tabindex="0" data-share="${esc(shareUrl(it.title, it.url))}">شير</span></div>
       </div>
-    </div>
-  </article>`;
+    </a>`;
+  }
+  return `<a class="scard" href="${esc(it.url)}" target="_blank" rel="noopener">
+    ${img || '<div class="noimg sm"></div>'}
+    <div><h4>${esc(it.title)}</h4>
+      <div class="lmeta"><span class="rankmini">#${it.rank}</span><span class="heat">${esc(it.trafficLabel || '')}</span></div></div>
+  </a>`;
 }
 
 function trendRow(it) {
   return `<li class="row">
     <span class="n">${it.rank}</span>
-    <a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>
-    <span class="t">${esc(it.trafficLabel || '')}</span>
+    <a class="t" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>
+    <span class="m">${esc(it.trafficLabel || '')}</span>
   </li>`;
 }
 
 function newsItem(n) {
   return `<li class="nrow">
-    <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>
-    ${newsHook(n) ? `<p class="nhook">${esc(newsHook(n))}</p>` : ''}
-    <span class="nmeta"><span class="badge">${esc(n.source)}</span>${n.publishedAt ? '<span class="tm">' + ago(n.publishedAt) + '</span>' : ''}</span>
+    ${n.image ? `<img class="thumb" src="${esc(n.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="thumb empty"></span>'}
+    <div class="nbody">
+      <a class="nt" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>
+      ${newsHook(n) ? `<p class="nhook">${esc(newsHook(n))}</p>` : ''}
+      <span class="nmeta"><span class="badge">${esc(n.source)}</span>${n.publishedAt ? '<span class="tm">' + ago(n.publishedAt) + '</span>' : ''}</span>
+    </div>
   </li>`;
 }
 
@@ -166,7 +173,7 @@ function matchRow(m) {
     ? `<a class="mwatch" href="${esc(encodeURI(m.watch))}" target="_blank" rel="noopener">beIN</a>`
     : '<span class="mnowatch">—</span>';
   return `<li class="mrow" data-mid="${esc(m.id)}" data-status="${esc(m.status)}">
-    <span class="mside">${watch}<em class="mstateline">${stateBadge(m)}<b class="mtime">${esc(m.kickoff)}</b></em></span>
+    <span class="mside"><b class="mtime">${esc(m.kickoff)}</b><em class="mstateline">${stateBadge(m)}${watch}</em></span>
     <span class="mteams">
       <span class="mteam">${m.homeId ? `<img src="${esc(LOGO('Competitors', m.homeId))}" alt="" loading="lazy" width="18" height="18">` : ''}<span class="mname">${esc(m.home)}</span></span>
       <span class="mteam">${m.awayId ? `<img src="${esc(LOGO('Competitors', m.awayId))}" alt="" loading="lazy" width="18" height="18">` : ''}<span class="mname">${esc(m.away)}</span></span>
@@ -227,103 +234,136 @@ function matchesSection(fx) {
 }
 
 const CSS = `
-:root{--bg:#ffffff;--bg2:#f7f8fa;--card:#ffffff;--line:#e6e9ef;--txt:#0a0d12;--dim:#5c6774;--hot:#e11d2e;--hot2:#f97316;--ok:#0f9d58;--radius:16px}
+:root{--bg:#ffffff;--bg2:#f2f4f7;--card:#ffffff;--line:#e4e7ec;--txt:#12161c;--dim:#5f6b7a;--hot:#e11d2e;--hot2:#f97316;--radius:14px}
 *{box-sizing:border-box}
-html,body{margin:0;padding:0}
-body{background:var(--bg);color:var(--txt);font-family:"Segoe UI",Tahoma,"Noto Sans Arabic","Helvetica Neue",system-ui,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:"Segoe UI",Tahoma,"Noto Sans Arabic","Helvetica Neue",system-ui,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+h1,h2,h3,h4,.brand-ar,.sec-t{font-family:"Tajawal","Segoe UI",Tahoma,"Noto Sans Arabic",sans-serif}
 a{color:inherit;text-decoration:none}
-.wrap{max-width:1080px;margin:0 auto;padding:0 14px}
-header.top{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-header.top .wrap{display:flex;align-items:center;justify-content:space-between;height:58px;gap:10px}
-.brand{display:flex;align-items:baseline;gap:8px;font-weight:800;letter-spacing:-.2px;white-space:nowrap}
-.brand svg{width:21px;height:21px;fill:url(#g1);align-self:center}
-.brand-ar{font-size:20px;color:#0a0d12}
-.brand-en{font-size:12.5px;font-weight:700;color:var(--dim);letter-spacing:.4px;text-transform:uppercase}
-.nav{display:flex;gap:8px;overflow-x:auto;padding:8px 0 10px;scrollbar-width:none;border-bottom:1px solid var(--line)}
-.nav::-webkit-scrollbar{display:none}
-.nav a{flex:0 0 auto;font-size:12.5px;color:#344054;background:#f2f4f7;border:1px solid var(--line);border-radius:999px;padding:4px 12px}
-.nav a:hover{color:#0a0d12;border-color:#cfd6e0;background:#eaeef3}
-.live{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);white-space:nowrap}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(15,157,88,.5);animation:pulse 2s infinite}
-@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(15,157,88,0)}100%{box-shadow:0 0 0 0 rgba(15,157,88,0)}}
-main{padding:18px 0 40px}
-h1{font-size:25px;margin:0 0 4px;letter-spacing:-.4px;color:#0a0d12}
-h1 span{color:var(--hot)}
-.sub{color:var(--dim);font-size:13px;margin:0 0 16px}
-h2{font-size:18px;margin:30px 0 12px;display:flex;align-items:center;gap:8px;color:#0a0d12}
-h2::before{content:"";width:4px;height:18px;border-radius:4px;background:linear-gradient(180deg,var(--hot),var(--hot2))}
-.grid{display:grid;grid-template-columns:1fr;gap:12px}
-@media(min-width:700px){.grid{grid-template-columns:repeat(2,1fr)}h1{font-size:31px}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column;transition:transform .15s,box-shadow .15s,border-color .15s;box-shadow:0 1px 2px rgba(16,24,40,.05)}
-.card:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(16,24,40,.10);border-color:#d6dbe4}
-.thumb{position:relative;height:132px;background-size:cover;background-position:center;background-color:#eef1f5}
-.card.big .thumb{height:190px}
-@media(min-width:700px){.card.big{grid-column:1/-1}.card.big .thumb{height:300px}.card.big h3{font-size:23px}}
-.thumb.empty{background:linear-gradient(135deg,#eef1f5,#f7f8fa)}
-.rank{position:absolute;top:10px;inset-inline-start:10px;background:rgba(10,13,18,.78);color:#fff;font-weight:800;font-size:13px;border-radius:999px;padding:2px 9px;backdrop-filter:blur(4px)}
-.cbody{padding:12px 14px 14px;display:flex;flex-direction:column;gap:7px;flex:1}
-.card h3{margin:0;font-size:16px;line-height:1.45;font-weight:800;color:#0a0d12}
-.card.big h3{font-size:18px}
-.hero{position:relative;margin:12px 0 6px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.05)}
-.heroimg{display:block;width:100%;height:158px;object-fit:cover;object-position:center;transform:scaleX(-1);opacity:.95}
-.herotext{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:16px 18px;background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.86) 42%,rgba(255,255,255,.97) 100%)}
-.heroh{margin:0;font-size:19px;font-weight:800;color:#0a0d12;letter-spacing:-.2px}
-.herosub{margin:0;font-size:12.5px;line-height:1.6;color:#475467;max-width:270px}
-@media(min-width:760px){.heroimg{height:190px}.heroh{font-size:24px}.herosub{font-size:14px;max-width:420px}.herotext{padding:22px 26px}}
-.keyrow{display:flex;justify-content:flex-start;margin-top:10px}
-.keylink{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;color:#98a2b3;border:1px solid #e6e9ef;background:#fbfcfd}
-.keylink:hover{color:#475467;border-color:#cfd6e0;background:#f2f4f7}
-.hook{margin:0;font-size:13px;line-height:1.5;color:#b42318;font-weight:700}
-.hook span{color:#0a0d12;font-weight:600}
-.rel{margin:0;font-size:12.5px;color:var(--dim);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.rel a{color:#344054}
-.src{color:#8a94a3}
-.meta{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px}
-.heat{font-size:12px;font-weight:800;color:#b42318;background:#fff1f0;border:1px solid #fecdca;border-radius:999px;padding:2px 9px}
-.wa{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
-.wa:hover{color:var(--ok);border-color:#a7e3c4}
-ul.list{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04)}
-.row{display:flex;align-items:center;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line)}
-.row:last-child{border-bottom:0}
-.row .n{width:22px;color:#98a2b3;font-weight:800;font-size:13px;text-align:center;flex:0 0 22px}
-.row a{flex:1;font-size:15px;font-weight:700;color:#0a0d12}
-.row .t{font-size:11.5px;color:#b42318;font-weight:700;white-space:nowrap}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
-.chips::-webkit-scrollbar{display:none}
-.chip{flex:0 0 auto;font-size:13px;padding:6px 13px;border-radius:999px;border:1px solid var(--line);background:#f2f4f7;color:#344054;cursor:pointer;font-family:inherit}
-.chip.on{background:linear-gradient(135deg,var(--hot),var(--hot2));border-color:transparent;color:#fff;font-weight:800}
-.cblock{margin-bottom:14px}
-.cblock h3{margin:0 0 8px;font-size:15px;color:#0a0d12;display:flex;justify-content:space-between;align-items:baseline;font-weight:800}
-.cblock h3 em{font-style:normal;font-size:11.5px;color:#98a2b3;font-weight:600}
-.nrow{display:flex;flex-direction:column;gap:5px;padding:12px 13px;border-bottom:1px solid var(--line)}
-.nrow:last-child{border-bottom:0}
-.nrow>a{font-size:15.5px;font-weight:800;line-height:1.45;color:#0a0d12}
-.nrow .nhook{margin:0;font-size:13px;line-height:1.55;color:#475467;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.nmeta{display:flex;gap:8px;align-items:center;font-size:11.5px;color:#8a94a3}
-.badge{background:#f2f4f7;border:1px solid var(--line);border-radius:6px;padding:0 6px;color:#475467;font-weight:700}
-.games{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-@media(min-width:700px){.games{grid-template-columns:repeat(4,1fr)}}
-.gitem{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;transition:border-color .15s,box-shadow .15s;box-shadow:0 1px 2px rgba(16,24,40,.05)}
-.gitem:hover{border-color:#d6dbe4;box-shadow:0 8px 20px rgba(16,24,40,.08)}
-.gitem img{width:100%;aspect-ratio:460/215;object-fit:cover;display:block;background:#eef1f5}
-.gitem .gt{padding:8px 10px;font-size:13px;font-weight:800;line-height:1.35;color:#0a0d12}
-.gitem .gv{display:block;font-size:11.5px;color:#b42318;font-weight:800;margin-top:2px}
-.wiki{display:grid;grid-template-columns:1fr;gap:10px}
-@media(min-width:700px){.wiki{grid-template-columns:repeat(2,1fr)}}
-.witem{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
-.witem img{width:52px;height:52px;border-radius:10px;object-fit:cover;flex:0 0 52px;background:#eef1f5}
-.witem .wt{flex:1;font-size:14px;font-weight:800;line-height:1.4;color:#0a0d12}
-.witem .wv{font-size:11.5px;color:#b42318;font-weight:700}
-footer{margin-top:34px;border-top:1px solid var(--line);background:var(--bg2);padding:18px 0 34px;color:#667085;font-size:12px}
-footer b{color:#0a0d12;font-weight:800}
-.health{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.health span{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:#fff}
-.health .bad{color:#b42318;border-color:#fecdca;background:#fff1f0}
+img{max-width:100%}
+.wrap{max-width:1120px;margin:0 auto;padding:0 14px}
 
+/* ---- top strip ---- */
+.topbar{background:#12161c;color:#fff;font-size:12.5px}
+.topbar .wrap{display:flex;align-items:center;gap:10px;height:38px}
+.tb-date{opacity:.75;white-space:nowrap;font-size:12px}
+.tb-badge{background:var(--hot);color:#fff;font-weight:800;border-radius:6px;padding:2px 8px;font-size:11px;white-space:nowrap}
+.tb-ticker{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;opacity:.92}
+.tb-nav{display:flex;gap:5px}
+.tb-nav button{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:6px;width:22px;height:22px;cursor:pointer;font-size:13px;line-height:1}
+
+/* ---- brand ---- */
+.brandbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px}
+.brand svg{width:32px;height:32px;fill:url(#g1)}
+.brand-txt{display:flex;flex-direction:column;line-height:1.15}
+.brand-ar{font-size:29px;font-weight:800;letter-spacing:-.6px}
+.brand-en{font-size:10.5px;font-weight:700;color:var(--dim);letter-spacing:2.4px;text-transform:uppercase}
+.brand-tag{font-size:12.5px;color:var(--dim);max-width:420px}
+.live{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:#0f9d58;display:inline-block}
+
+/* ---- nav ---- */
+.mainnav{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:30}
+.mainnav .wrap{display:flex;align-items:center;gap:6px;height:48px;overflow-x:auto;scrollbar-width:none}
+.mainnav .wrap::-webkit-scrollbar{display:none}
+.mainnav a{font-size:13.5px;font-weight:700;color:var(--dim);padding:6px 13px;border-radius:999px;white-space:nowrap}
+.mainnav a.on{background:var(--hot);color:#fff}
+.msrch{margin-inline-start:auto;display:flex;align-items:center;gap:6px;padding-inline-start:8px}
+.msrch input{border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-family:inherit;font-size:13px;width:170px;outline:none}
+.msrch input:focus{border-color:var(--hot)}
+
+/* ---- layout ---- */
+.layout{display:grid;grid-template-columns:1fr 316px;gap:22px;padding:18px 14px 40px;align-items:start}
+@media(max-width:900px){.layout{grid-template-columns:1fr;padding-top:12px}}
+.maincol{min-width:0}
+.sidecol{min-width:0}
+
+/* ---- section ---- */
+.sec{margin-bottom:26px}
+.sec-t{display:flex;align-items:center;gap:8px;font-size:19px;font-weight:800;margin:0 0 12px}
+.sec-t::before{content:"";width:5px;height:20px;border-radius:3px;background:var(--hot);flex:0 0 auto}
+.sec-t em{font-style:normal;font-size:12px;color:var(--dim);font-weight:600;margin-inline-start:auto}
+.sub{font-size:12.5px;color:var(--dim);margin:-6px 0 12px;line-height:1.6}
+.tz{color:var(--hot);font-weight:800}
+
+/* ---- lead + small cards ---- */
+.lead{display:grid;grid-template-columns:1.35fr 1fr;gap:12px;margin-bottom:12px}
+@media(max-width:700px){.lead{grid-template-columns:1fr}}
+.lcard{position:relative;display:block;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--card)}
+.lcard img{display:block;width:100%;height:240px;object-fit:cover;background:var(--bg2)}
+.lcard .lbody{padding:12px 14px 14px}
+.lcard h3{margin:0 0 6px;font-size:17.5px;line-height:1.4;font-weight:800}
+.hook{font-size:12.5px;color:var(--dim);margin:0 0 8px;line-height:1.6}
+.rel{font-size:12px;color:var(--dim);margin:0 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.relsrc{color:var(--hot);font-weight:700}
+.lmeta{display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--dim);flex-wrap:wrap}
+.heat{font-weight:700;color:var(--hot)}
+.wa{border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700}
+.rankchip{position:absolute;inset-inline-start:10px;top:10px;background:var(--hot);color:#fff;font-weight:800;font-size:12px;border-radius:8px;padding:2px 9px}
+.noimg{height:240px;background:linear-gradient(135deg,#eef1f5,#f7f8fa)}
+.scards{display:grid;grid-template-columns:1fr;gap:12px}
+@media(max-width:700px){.scards{grid-template-columns:1fr 1fr}}
+.scard{display:flex;gap:9px;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--card);min-width:0}
+.scard img{width:84px;height:64px;object-fit:cover;border-radius:9px;flex:0 0 auto;background:var(--bg2)}
+.noimg.sm{width:84px;height:64px;border-radius:9px;flex:0 0 auto}
+.scard h4{margin:0 0 4px;font-size:13px;line-height:1.45;font-weight:700}
+.rankmini{color:var(--hot);font-weight:800}
+
+/* ---- lists ---- */
+.list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);overflow:hidden}
+.row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .n{flex:0 0 22px;text-align:center;font-weight:800;color:var(--hot);font-size:12.5px}
+.row a.t{flex:1;font-size:13.5px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .m{flex:0 0 auto;font-size:11px;color:var(--dim)}
+.nrow{display:flex;gap:10px;padding:10px 12px;border-top:1px solid var(--line);align-items:flex-start}
+.nrow:first-child{border-top:0}
+.thumb{width:74px;height:54px;object-fit:cover;border-radius:9px;flex:0 0 auto;background:var(--bg2)}
+.thumb.empty{display:block;background:linear-gradient(135deg,#eef1f5,#f7f8fa)}
+.nbody{min-width:0;flex:1}
+.nt{display:block;font-size:13.5px;font-weight:700;line-height:1.5}
+.nhook{font-size:12px;color:var(--dim);margin:3px 0 4px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nmeta{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim)}
+.badge{background:var(--bg2);border-radius:6px;padding:1px 7px;font-weight:700}
+
+/* ---- chips ---- */
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chip{font-family:inherit;font-size:12.5px;font-weight:700;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--dim);cursor:pointer}
+.chip.on{background:var(--txt);border-color:var(--txt);color:#fff}
+.cblock{margin-bottom:12px}
+.cblock h3{font-size:14px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.cblock h3 em{font-style:normal;font-size:11px;color:var(--dim);font-weight:600}
+
+/* ---- games / wiki ---- */
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.gitem{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--card)}
+.gitem img{width:40px;height:54px;object-fit:cover;border-radius:7px;flex:0 0 auto}
+.gt{font-size:12.5px;font-weight:700;line-height:1.35;min-width:0}
+.gv{display:block;font-size:11px;color:var(--dim);font-weight:600}
+.gv b{color:var(--hot)}
+.wiki{display:grid;grid-template-columns:1fr;gap:8px}
+.witem{display:flex;gap:9px;align-items:center;border:1px solid var(--line);border-radius:11px;padding:7px 9px;background:var(--card)}
+.witem img{width:42px;height:42px;object-fit:cover;border-radius:8px;flex:0 0 auto;background:var(--bg2)}
+.wt{font-size:12.5px;font-weight:700;line-height:1.4;min-width:0}
+.wv{font-size:11px;color:var(--dim);font-weight:600}
+
+/* ---- sidebar ---- */
+.wcard{border:1px solid var(--line);border-radius:var(--radius);background:var(--card);margin-bottom:14px;overflow:hidden}
+.wt2{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;padding:11px 13px;border-bottom:1px solid var(--line);background:var(--bg2)}
+.wt2::before{content:"";width:4px;height:16px;border-radius:3px;background:var(--hot)}
+.wbody{padding:10px 12px}
+.srow{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
+.srow:first-child{border-top:0}
+.srow b{color:var(--hot);font-weight:800;min-width:18px}
+.srow span.nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow span.v{color:var(--dim);font-size:11px}
+.health{display:flex;flex-wrap:wrap;gap:6px;font-size:11px}
+.health span{border:1px solid var(--line);border-radius:7px;padding:2px 7px;color:var(--dim)}
+.health span.bad{color:#b42318;border-color:#f3c6c2}
+
+/* ---- matches ---- */
 .mtop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.mtop h2{margin:30px 0 6px}
-.mtop h2::before{display:none}
-.calico{vertical-align:-3px;color:var(--hot)}
 .mdaylabel{font-size:12.5px;color:var(--dim)}
 .mstrip{display:flex;align-items:center;gap:6px;margin:10px 0 8px}
 .dchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
@@ -343,12 +383,12 @@ footer b{color:#0a0d12;font-weight:800}
 .mcount{margin-inline-start:auto;font-size:12.5px;color:var(--dim)}
 .mcards{display:grid;gap:12px}
 .mcard{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
-.mcardhead{display:flex;align-items:center;gap:8px;background:#0b0d12;color:#fff;padding:8px 12px;font-weight:800;font-size:14px}
+.mcardhead{display:flex;align-items:center;gap:8px;background:#12161c;color:#fff;padding:8px 12px;font-weight:800;font-size:14px}
 .mcardhead img{width:22px;height:22px;border-radius:50%;background:#fff}
 .mlist{list-style:none;margin:0;padding:0}
 .mrow{display:flex;align-items:center;gap:8px;padding:7px 10px;border-top:1px solid var(--line)}
 .mrow:first-child{border-top:0}
-.mside{order:3;flex:0 0 62px;display:flex;flex-direction:column;align-items:center;gap:2px;white-space:nowrap}
+.mside{order:3;flex:0 0 66px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;white-space:nowrap}
 .mwatch{font-size:10px;font-weight:800;color:var(--hot);border:1px solid var(--line);border-radius:999px;padding:1px 6px;text-decoration:none;white-space:nowrap}
 .mnowatch{color:#c9d1da;font-size:10px}
 .mstateline{display:flex;align-items:center;gap:3px;font-style:normal;white-space:nowrap}
@@ -364,34 +404,65 @@ footer b{color:#0a0d12;font-weight:800}
 .mscore b{height:20px;line-height:20px;font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--txt)}
 #sec-matches.liveonly .mrow:not([data-status="live"]){display:none}
 #sec-matches.liveonly .mcard:not(:has(.mrow[data-status="live"])){display:none}
-body.density-compact .mrow{padding:8px 10px}
-@media(max-width:400px){.mrow{gap:6px;padding:6px 8px}.mside{flex:0 0 56px}.mteam{font-size:12px}}
 .mempty{border:1px dashed var(--line);border-radius:var(--radius);padding:16px;color:var(--dim);background:var(--card)}
-@media(max-width:520px){.mrow{grid-template-columns:48px 1fr auto;gap:8px;padding:10px 11px}.mteams{font-size:14px}.mwatch{font-size:11px;padding:2px 7px}}
+@media(max-width:400px){.mrow{gap:6px;padding:6px 8px}.mside{flex:0 0 56px}.mteam{font-size:12px}}
 
+/* matches heading + misc */
+#sec-matches .mtop h2{display:flex;align-items:center;gap:8px;font-size:19px;font-weight:800;margin:0}
+#sec-matches .mtop h2::before{content:"";width:5px;height:20px;border-radius:3px;background:var(--hot)}
+.calico{color:var(--dim)}
+.cname{font-size:14px}
+.mcardhead img{object-fit:contain}
+body.density-compact .grid{gap:8px}
+body.density-compact .card .thumb{height:104px}
+body.density-compact .cbody{padding:9px 11px 11px;gap:5px}
+body.density-compact .mrow{padding:8px 10px}
+body.density-wide .grid{gap:18px}
+body.density-wide .card .thumb{height:170px}
+body.density-wide .cbody{padding:16px 18px 18px;gap:9px}
+
+/* ---- footer ---- */
+footer{border-top:1px solid var(--line);background:var(--bg2);margin-top:10px}
+footer .wrap{padding:22px 14px 30px}
+.fgrid{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:18px;margin-bottom:16px}
+@media(max-width:800px){.fgrid{grid-template-columns:1fr}}
+.fgrid h4{margin:0 0 8px;font-size:13.5px;font-weight:800}
+.fgrid a{display:block;font-size:12.5px;color:var(--dim);padding:2px 0}
+.fabout{font-size:12.5px;color:var(--dim);line-height:1.7}
+.fline{font-size:12px;color:var(--dim);padding-top:12px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.fname{font-size:12px;color:var(--dim);line-height:1.7;margin-top:10px}
+.keyrow{margin-top:12px;text-align:center}
+.keylink{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);color:var(--dim);background:var(--card)}
 `;
 
 function renderPage(data, cfg) {
   const d = prepare(data, cfg);
-  const top = d.egypt.slice(0, 5);
-  const rest = d.egypt.slice(5);
-  const heroImg = (top[0] && top[0].image) || '';
+  const top = d.egypt.slice(0, 3);
+  const rest = d.egypt.slice(3);
+  const lead = top[0];
+  const secondary = top.slice(1);
   const updated = clock(d.updatedAt);
   const s = d.sections;
-  const navLinks = [
-    s.egypt ? '<a href="#egypt">ترند مصر</a>' : '',
-    s.matches ? '<a href="#matches">مباريات اليوم</a>' : '',
-    s.arab ? '<a href="#arab">الخليج والعالم العربي</a>' : '',
-    s.news ? '<a href="#news">أخبار العرب</a>' : '',
-    s.games ? '<a href="#games">الألعاب</a>' : '',
-    s.wiki ? '<a href="#wiki">الأكثر قراءة</a>' : '',
-    s.world ? '<a href="#world">ترند الأجانب</a>' : '',
-  ].join('');
+  const SITE = process.env.SITE_URL || 'https://trend-24.onrender.com';
+  const today = new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Cairo' });
 
+  const navItems = [
+    ['#egypt', 'ترند مصر', s.egypt],
+    ['#matches', 'مباريات اليوم', s.matches],
+    ['#arab', 'الخليج والعربي', s.arab],
+    ['#news', 'أخبار', s.news],
+    ['#games', 'الألعاب', s.games],
+    ['#wiki', 'الأكثر قراءة', s.wiki],
+    ['#world', 'ترند الأجانب', s.world],
+  ].filter((x) => x[2]);
+
+  const ticker = d.news.slice(0, 6).map((n) => n.title);
+  const liveNow = ((d.fixtures.days || [])[0] || { matches: [] }).matches.filter((m) => m.status === 'live');
   const jsonld = {
     '@context': 'https://schema.org', '@type': 'ItemList', name: 'ترند مصر دلوقت',
-    itemListElement: top.map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.title, url: t.url })),
+    itemListElement: top.map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.title, url: SITE + '/' })),
   };
+  const ogImg = SITE + '/og.jpg';
 
   return `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -399,88 +470,169 @@ function renderPage(data, cfg) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ترند ٢٤ | Trend 24 — ترند مصر والخليج والعالم لحظة بلحظة</title>
-<meta name="description" content="ترند ٢٤ — ترند مصر الأول، وبعده ترند الخليج والعالم العربي، وأخبار الساعة، والأكثر قراءة، ثم ترند الأجانب. بيتجمع أوتوماتيك كل شوية.">
+<meta name="description" content="ترند ٢٤ — ترند مصر الأول، وبعده ترند الخليج والعالم العربي، وأخبار الساعة، ونتايج الماتشات، والأكثر قراءة، ثم ترند الأجانب. بيتجمع أوتوماتيك كل شوية.">
 <meta name="theme-color" content="#ffffff">
+<link rel="canonical" href="${SITE}/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="ترند ٢٤">
+<meta property="og:site_name" content="ترند ٢٤ | Trend 24">
+<meta property="og:locale" content="ar_EG">
+<meta property="og:url" content="${SITE}/">
 <meta property="og:title" content="ترند ٢٤ | Trend 24 — ترند مصر دلوقت">
-<meta property="og:description" content="أكتر الكلمات بحثًا في مصر والخليج والعالم العربي، بتتحدث أوتوماتيك.">
-${heroImg ? `<meta property="og:image" content="${esc(heroImg)}">` : ''}
+<meta property="og:description" content="أكتر الكلمات بحثًا في مصر والخليج والعالم العربي، ونتايج مباريات اليوم، والأكثر قراءة — بتتحدث أوتوماتيك.">
+<meta property="og:image" content="${ogImg}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ترند ٢٤ | Trend 24">
+<meta name="twitter:description" content="ترند مصر والخليج والعالم، ونتايج الماتشات، بيتحدث أوتوماتيك.">
+<meta name="twitter:image" content="${ogImg}">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>${CSS}</style><style>${designCss(cfg)}</style>
 </head>
 <body class="density-${esc(((cfg && cfg.design) || {}).density || 'normal')}" data-updated="${d.updatedAt}">
 <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff4d4f"/><stop offset="1" stop-color="#ff9f43"/></linearGradient></defs></svg>
-<header class="top"><div class="wrap">
-  <a class="brand" href="/"><svg viewBox="0 0 24 24"><path d="M12 2c1.6 4.2-1.2 5.6-1.2 8.2 0 1.4 1 2.3 2.1 2.3 1.6 0 2.4-1.5 2.2-3 2 1.6 3.4 3.7 3.4 6.1A6.5 6.5 0 0 1 12 22a6.5 6.5 0 0 1-6.5-6.4c0-4.6 4.9-6.7 6.5-13.6z"/></svg><span class="brand-ar">ترند ٢٤</span><span class="brand-en">Trend 24</span></a>
-  <div class="live"><span class="dot"></span>آخر تحديث ${esc(updated)}</div>
-</div>
-${navLinks ? `<div class="wrap"><nav class="nav">${navLinks}</nav></div>` : ''}
+
+<div class="topbar"><div class="wrap">
+  <span class="tb-badge">آخر الأخبار</span>
+  <span class="tb-ticker" id="ticker">${esc(ticker[0] || 'ترند ٢٤ — اللي الناس بتتكلم عنه دلوقت')}</span>
+  <span class="tb-nav"><button type="button" id="tkprev" aria-label="السابق">›</button><button type="button" id="tknext" aria-label="التالي">‹</button></span>
+  <span class="tb-date">${esc(today)}</span>
+</div></div>
+
+<header class="brandbar wrap">
+  <a class="brand" href="/">
+    <svg viewBox="0 0 24 24"><path d="M12 2c1.6 4.2-1.2 5.6-1.2 8.2 0 1.4 1 2.3 2.1 2.3 1.6 0 2.4-1.5 2.2-3 2 1.6 3.4 3.7 3.4 6.1A6.5 6.5 0 0 1 12 22a6.5 6.5 0 0 1-6.5-6.4c0-4.6 4.9-6.7 6.5-13.6z"/></svg>
+    <span class="brand-txt"><span class="brand-ar">ترند ٢٤</span><span class="brand-en">Trend 24</span></span>
+  </a>
+  <span class="brand-tag">ترند مصر، والخليج والعالم العربي، ونتايج مباريات اليوم، وأول ٢٠ لعبة على ستيم — بيتحدث لوحده طول اليوم.</span>
+  <span class="live"><span class="dot"></span>آخر تحديث ${esc(updated)}</span>
 </header>
 
-<div class="wrap"><section class="hero">
-  <img class="heroimg" src="/hero.jpg" alt="ترند ٢٤ - Trend 24" width="1600" height="686">
-  <div class="herotext">
-    <p class="heroh">اللي الناس بتتكلم عنه دلوقت</p>
-    <p class="herosub">ترند مصر والخليج والعالم العربي، وأخبار اليوم، وأول ٢٠ لعبة على ستيم — كل ده في صفحة واحدة وبيتحدث لوحده.</p>
+<nav class="mainnav"><div class="wrap">
+  ${navItems.map((x, i) => `<a href="${x[0]}"${i === 0 ? ' class="on"' : ''}>${esc(x[1])}</a>`).join('')}
+  <span class="msrch"><input type="search" id="q" placeholder="دوّر على ترند…" aria-label="بحث"></span>
+</div></nav>
+
+<div class="wrap layout">
+  <div class="maincol" id="live">
+
+  ${s.egypt && top.length ? `<section class="sec" id="sec-egypt">
+    <h1 class="sec-t" id="egypt">ترند <span style="color:var(--hot)">مصر</span> دلوقت <em>${d.egypt.length} كلمة</em></h1>
+    <p class="sub">أكتر الكلمات بحثًا على جوجل في مصر آخر ٢٤ ساعة — ${cfg && cfg.live ? 'الصفحة بتجيب الترند الجديد أول ما تفتحها.' : 'الموقع بيجمع لوحده وبيتحدث كل ١٠ دقايق.'}</p>
+    <div class="lead">
+      ${trendCard(lead, true)}
+      <div class="scards">${secondary.map((t) => trendCard(t, false)).join('')}</div>
+    </div>
+    ${rest.length ? `<ul class="list">${rest.map(trendRow).join('')}</ul>` : ''}
+  </section>` : ''}
+
+  ${s.matches ? matchesSection(d.fixtures) : ''}
+
+  ${s.arab && d.arab.length ? `<section class="sec" id="sec-arab">
+    <h2 class="sec-t" id="arab">ترند الخليج والعالم العربي <em>${d.arab.length} دولة</em></h2>
+    <div class="chips" id="chips">
+      ${d.arab.map((c, i) => `<button class="chip${i === 0 ? ' on' : ''}" data-code="${c.code}">${esc(c.name)}</button>`).join('')}
+      <button class="chip" data-code="all">كل الدول</button>
+    </div>
+    ${d.arab.map((c, i) => `
+    <div class="cblock" data-code="${c.code}"${i === 0 ? '' : ' hidden'}>
+      <h3>${esc(c.name)} <em>${c.trends.length} ترند</em></h3>
+      <ul class="list">${c.trends.slice(0, 6).map(trendRow).join('')}</ul>
+    </div>`).join('')}
+  </section>` : ''}
+
+  ${s.news && d.news.length ? `<section class="sec" id="sec-news">
+    <h2 class="sec-t" id="news">أخبار دلوقت <em>${d.news.length} خبر</em></h2>
+    <ul class="list">${d.news.slice(0, 14).map(newsItem).join('')}</ul>
+  </section>` : ''}
+
+  ${s.games && (d.gamesTop.length || d.gameNews.length) ? `<section class="sec" id="sec-games">
+    <h2 class="sec-t" id="games">الألعاب <em>ستيم</em></h2>
+    <p class="sub">الألعاب اللي الناس بتلعبها دلوقت على ستيم، وآخر أخبار الجيمنج.</p>
+    ${d.gamesTop.length ? `<div class="games">${d.gamesTop.map((g) => `
+      <a class="gitem" href="${esc(g.url)}" target="_blank" rel="noopener">
+        ${g.image ? `<img src="${esc(g.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+        <span class="gt">${esc(g.title)}<span class="gv"><b>${short(g.players)}</b> بيلعبوها دلوقت</span></span>
+      </a>`).join('')}</div>` : ''}
+    ${d.gameNews.length ? `<ul class="list" style="margin-top:12px">${d.gameNews.slice(0, 8).map(newsItem).join('')}</ul>` : ''}
+  </section>` : ''}
+
+  ${s.world && (d.world.length || d.worldNews.length) ? `<section class="sec" id="sec-world">
+    <h2 class="sec-t" id="world">بعد كده: ترند الأجانب <em>Google Trends</em></h2>
+    ${d.world.map((c) => `<div class="cblock">
+      <h3>${esc(c.name)} <em>${c.trends.length} ترند</em></h3>
+      <ul class="list">${c.trends.slice(0, 6).map(trendRow).join('')}</ul>
+    </div>`).join('')}
+    ${d.worldNews.length ? `<ul class="list">${d.worldNews.slice(0, 6).map(newsItem).join('')}</ul>` : ''}
+  </section>` : ''}
   </div>
-</section></div>
 
-<main class="wrap" id="live">
-<section id="sec-egypt">${s.egypt && top.length ? `  <h1 id="egypt">ترند <span>مصر</span> دلوقت</h1>
-  <p class="sub">أكتر الكلمات بحثًا على جوجل في مصر آخر ٢٤ ساعة — ${cfg && cfg.live ? 'الصفحة بتجيب الترند الجديد أول ما تفتحها.' : 'الموقع بيجمع لوحده وبيتحدث كل ١٠ دقايق.'}</p>
-  <div class="grid">${top.map((t, i) => trendCard(t, i === 0)).join('')}</div>
-${rest.length ? `  <h2>باقي ترند مصر</h2><ul class="list">${rest.map(trendRow).join('')}</ul>` : ''}` : ''}</section>
+  <aside class="sidecol">
+    ${liveNow.length ? `<div class="wcard">
+      <div class="wt2">مباشر دلوقت</div>
+      <div class="wbody">${liveNow.slice(0, 6).map((m) => `<div class="srow"><b>●</b><span class="nm">${esc(m.home)} × ${esc(m.away)}</span><span class="v">${m.score && m.score.h != null ? m.score.h + '-' + m.score.a : ''} ${esc(m.kickoff)}</span></div>`).join('')}</div>
+    </div>` : ''}
+    ${s.wiki && d.wiki.length ? `<div class="wcard" id="wiki">
+      <div class="wt2">الأكثر قراءة على ويكيبيديا</div>
+      <div class="wbody"><div class="wiki">${d.wiki.slice(0, 8).map((w) => `
+        <a class="witem" href="${esc(w.url)}" target="_blank" rel="noopener">
+          ${w.image ? `<img src="${esc(w.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<img alt="" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">'}
+          <span class="wt">${esc(w.title)}<span class="wv">${short(w.views)} قراءة</span></span>
+        </a>`).join('')}</div></div>
+    </div>` : ''}
+    <div class="wcard">
+      <div class="wt2">حالة المصادر</div>
+      <div class="wbody"><div class="health">${d.health.map((h) => `<span class="${h.ok ? '' : 'bad'}">${esc(h.name)} ${h.ok ? h.count : 'متعطل'}</span>`).join('')}</div></div>
+    </div>
+  </aside>
+</div>
 
-${s.matches ? matchesSection(d.fixtures) : ''}
-
-<section id="sec-arab">${s.arab && d.arab.length ? `  <h2 id="arab">ترند الخليج والعالم العربي</h2>
-  <div class="chips" id="chips">
-    ${d.arab.map((c, i) => `<button class="chip${i === 0 ? ' on' : ''}" data-code="${c.code}">${esc(c.name)}</button>`).join('')}
-    <button class="chip" data-code="all">كل الدول</button>
+<footer><div class="wrap">
+  <div class="fgrid">
+    <div>
+      <h4>ترند ٢٤ | Trend 24</h4>
+      <p class="fabout">بيجمع الترند من جوجل ترند (مصر والخليج والعالم العربي والعالم)، وأخبار الجزيرة وBBC عربي وCNN عربي وجوجل نيوز واليوم السابع، ونتايج الماتشات من 365Scores، وستيم وويكيبيديا العربية — كله في صفحة واحدة وبيتحدث لوحده.</p>
+    </div>
+    <div><h4>الأقسام</h4>${navItems.map((x) => `<a href="${x[0]}">${esc(x[1])}</a>`).join('')}</div>
+    <div><h4>الموقع</h4><a href="/sitemap.xml">خريطة الموقع</a><a href="/api/feed">البيانات (JSON)</a><a href="/health">حالة الخدمة</a></div>
   </div>
-  ${d.arab.map((c, i) => `
-  <div class="cblock" data-code="${c.code}"${i === 0 ? '' : ' hidden'}>
-    <h3>${esc(c.name)} <em>${c.trends.length} ترند</em></h3>
-    <ul class="list">${c.trends.slice(0, 5).map(trendRow).join('')}</ul>
-  </div>`).join('')}` : ''}</section>
+  <div class="fline"><span>آخر تحديث ${esc(updated)} بتوقيت القاهرة · ${cfg && cfg.live ? 'بتتحدث لوحدها أول ما تفتح الصفحة' : 'بيتحدث لوحده كل ١٠ دقايق'}</span><span>© ${new Date().getFullYear()} ترند ٢٤</span></div>
+  <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
+  ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
+</div></footer>
 
-<section id="sec-news">${s.news && d.news.length ? `  <h2 id="news">أخبار العرب دلوقت</h2>
-  <ul class="list">${d.news.slice(0, 16).map(newsItem).join('')}</ul>` : ''}</section>
-
-<section id="sec-games">${s.games && (d.gamesTop.length || d.gameNews.length) ? `  <h2 id="games">الألعاب</h2>
-  <p class="sub">الألعاب اللي الناس بتلعبها دلوقت على ستيم، وآخر أخبار الجيمنج.</p>
-  ${d.gamesTop.length ? `<div class="games">${d.gamesTop.map((g) => `
-    <a class="gitem" href="${esc(g.url)}" target="_blank" rel="noopener">
-      ${g.image ? `<img src="${esc(g.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
-      <span class="gt">${esc(g.title)}<span class="gv"><b>${short(g.players)}</b> بيلعبوها دلوقت</span></span>
-    </a>`).join('')}</div>` : ''}
-  ${d.gameNews.length ? `<ul class="list" style="margin-top:12px">${d.gameNews.slice(0, 10).map(newsItem).join('')}</ul>` : ''}` : ''}</section>
-
-<section id="sec-wiki">${s.wiki && d.wiki.length ? `  <h2 id="wiki">الأكثر قراءة على ويكيبيديا العربية</h2>
-  <div class="wiki">${d.wiki.map((w) => `
-    <a class="witem" href="${esc(w.url)}" target="_blank" rel="noopener">
-      ${w.image ? `<img src="${esc(w.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<img alt="" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">'}
-      <span class="wt">${esc(w.title)}<br><span class="wv">${short(w.views)} قراءة</span></span>
-    </a>`).join('')}</div>` : ''}</section>
-
-<section id="sec-world">${s.world && (d.world.length || d.worldNews.length) ? `  <h2 id="world">بعد كده: ترند الأجانب</h2>
-  ${d.world.map((c) => `
-  <div class="cblock">
-    <h3>${esc(c.name)} <em>Google Trends</em></h3>
-    <ul class="list">${c.trends.slice(0, 5).map(trendRow).join('')}</ul>
-  </div>`).join('')}
-  ${d.worldNews.length ? `<ul class="list">${d.worldNews.slice(0, 6).map(newsItem).join('')}</ul>` : ''}` : ''}</section>
-
-  <footer>
-    <div>آخر تحديث ${esc(updated)} بتوقيت القاهرة · ${cfg && cfg.live ? 'بتتحدث لوحدها أول ما تفتح الصفحة' : 'بيتحدث لوحده كل ١٠ دقايق'}</div>
-    <div class="health">${d.health.map((h) => `<span class="${h.ok ? '' : 'bad'}">${esc(h.name)} ${h.ok ? h.count : 'متعطل'}</span>`).join('')}</div>
-    <div class="fname"><b>ترند ٢٤</b> (Trend 24) — بيجمع من جوجل ترند (مصر والخليج والعالم العربي والعالم)، الجزيرة، BBC عربي، CNN عربي، جوجل نيوز، اليوم السابع، تروجيمنج وVGA4A وعرب هاردوير للألعاب، ستيم، وويكيبيديا العربية.</div>
-    ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
-  </footer>
-</main>
 <script>
 (function(){
+  // تيكر الأخبار
+  var items=${JSON.stringify(ticker)};
+  var i=0, tk=document.getElementById('ticker');
+  function show(n){ if(!tk||!items.length) return; i=(n+items.length)%items.length; tk.textContent=items[i]; }
+  var p=document.getElementById('tkprev'), nx=document.getElementById('tknext');
+  if(p) p.addEventListener('click',function(){show(i-1)});
+  if(nx) nx.addEventListener('click',function(){show(i+1)});
+  if(items.length>1) setInterval(function(){ if(!document.hidden) show(i+1); },6000);
+
+  // بحث سريع في الترندات
+  var q=document.getElementById('q');
+  if(q) q.addEventListener('input',function(){
+    var v=q.value.trim();
+    [].forEach.call(document.querySelectorAll('.row, .scard, .lcard'),function(el){
+      if(!v){ el.hidden=false; return; }
+      el.hidden = el.textContent.indexOf(v)===-1;
+    });
+  });
+
+  // زرار الشير: بيفتح واتساب على لينك الموقع نفسه
+  document.addEventListener('click',function(e){
+    var b=e.target.closest('[data-share]'); if(!b) return;
+    e.preventDefault(); e.stopPropagation();
+    window.open(b.dataset.share,'_blank','noopener');
+  });
+
+  // تبويبات الدول
   var chips=document.getElementById('chips');
   var blocks=[].slice.call(document.querySelectorAll('.cblock[data-code]'));
   function apply(code){ blocks.forEach(function(el){el.hidden = code!=='all' && el.dataset.code!==code;}); }
@@ -492,6 +644,7 @@ ${s.matches ? matchesSection(d.fixtures) : ''}
     });
     var active=chips.querySelector('.chip.on'); if(active) apply(active.dataset.code);
   }
+
   // قسم المباريات: أيام، فلتر بطولات، ومباشر
   document.addEventListener('click',function(e){
     var chip=e.target.closest('.dchip');
@@ -519,7 +672,6 @@ ${s.matches ? matchesSection(d.fixtures) : ''}
     [].forEach.call(sec.querySelectorAll('.mcard'),function(c){ c.hidden = (v!=='all' && c.dataset.comp!==v); });
   });
 
-  // خلّي يوم النهاردة في نص شريط الأيام
   (function(){
     var box=document.getElementById('dchips'); if(!box) return;
     var on=box.querySelector('.dchip.on'); if(!on) return;
@@ -544,7 +696,6 @@ ${s.matches ? matchesSection(d.fixtures) : ''}
         j.days.forEach(function(day){(day.matches||[]).forEach(function(m){
           var row=document.querySelector('.mrow[data-mid="'+m.id+'"]'); if(!row) return;
           var st=row.querySelector('[data-role=state]');
-          var sc=row.querySelector('[data-role=score]');
           var txt=m.status==='live'?'مباشر':m.status==='ended'?'انتهت':(m.statusText||'لم تبدأ');
           if(st){ st.textContent=txt; st.className='mbadge'+(m.status==='live'?' live':m.status==='ended'?' done':''); }
           var sh=row.querySelector('[data-role=scoreh]'), sa=row.querySelector('[data-role=scorea]');
