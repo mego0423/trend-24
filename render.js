@@ -152,9 +152,11 @@ const LOGO = (kind, id) => 'https://imagecache.365scores.com/image/upload/f_png,
 const AR_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 function stateBadge(m) {
-  if (m.status === 'live') return '<span class="mbadge live">مباشر</span>';
-  if (m.status === 'ended') return '<span class="mbadge done">انتهت</span>';
-  return '<span class="mbadge">' + esc(m.statusText || 'لم تبدأ') + '</span>';
+  if (m.status === 'live') return '<span class="mbadge live" data-role="state">مباشر</span>';
+  if (m.status === 'ended') return '<span class="mbadge done" data-role="state">انتهت</span>';
+  const t = String(m.statusText || '').trim();
+  if (!t || t === 'لم تبدأ') return '';
+  return '<span class="mbadge" data-role="state">' + esc(t) + '</span>';
 }
 
 function matchRow(m) {
@@ -344,27 +346,27 @@ footer b{color:#0a0d12;font-weight:800}
 .mcardhead{display:flex;align-items:center;gap:8px;background:#0b0d12;color:#fff;padding:8px 12px;font-weight:800;font-size:14px}
 .mcardhead img{width:22px;height:22px;border-radius:50%;background:#fff}
 .mlist{list-style:none;margin:0;padding:0}
-.mrow{display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.mrow{display:flex;align-items:center;gap:6px;padding:7px 10px;border-top:1px solid var(--line)}
 .mrow:first-child{border-top:0}
-.mside{flex:0 0 58px;text-align:center;font-size:11px;color:var(--dim)}
-.mwatch{font-size:11px;font-weight:800;color:var(--hot);border:1px solid var(--line);border-radius:999px;padding:2px 8px;text-decoration:none;white-space:nowrap}
+.mside{flex:0 0 44px;text-align:center;font-size:10px;color:var(--dim);white-space:nowrap}
+.mwatch{font-size:10px;font-weight:800;color:var(--hot);border:1px solid var(--line);border-radius:999px;padding:1px 6px;text-decoration:none;white-space:nowrap}
 .mnowatch{color:#c9d1da}
-.mstate{flex:0 0 64px;display:flex;flex-direction:column;align-items:center;gap:3px}
-.mbadge{font-size:11px;border:1px solid var(--line);border-radius:8px;padding:2px 7px;color:var(--dim);white-space:nowrap}
+.mstate{flex:0 0 auto;display:flex;align-items:center;gap:4px;white-space:nowrap}
+.mbadge{font-size:10px;border:1px solid var(--line);border-radius:7px;padding:1px 5px;color:var(--dim);white-space:nowrap;line-height:1.5}
 .mbadge.live{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:800}
 .mbadge.done{background:var(--bg2);color:var(--txt)}
-.mtime{font-style:normal;font-size:12px;color:var(--txt);font-weight:700;font-variant-numeric:tabular-nums}
-.mteams{flex:1 1 auto;display:flex;align-items:center;gap:6px;min-width:0}
-.mteam{flex:1 1 0;display:flex;align-items:center;gap:5px;min-width:0;font-size:12.5px;font-weight:700;line-height:1.25}
+.mtime{font-style:normal;font-size:11px;color:var(--txt);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mteams{flex:1 1 auto;display:flex;align-items:center;gap:4px;min-width:0}
+.mteam{flex:1 1 0;display:flex;align-items:center;gap:4px;min-width:0;font-size:12px;font-weight:700;line-height:1.2}
 .mteam.home{justify-content:flex-start;text-align:start}
 .mteam.away{justify-content:flex-end;text-align:end}
-.mteam img{width:24px;height:24px;object-fit:contain;flex:0 0 auto}
-.mteam span{min-width:0;overflow-wrap:anywhere}
-.mscore{flex:0 0 auto;font-weight:800;font-size:14px;font-variant-numeric:tabular-nums;min-width:36px;text-align:center;color:var(--txt)}
+.mteam img{width:19px;height:19px;object-fit:contain;flex:0 0 auto}
+.mteam span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mscore{flex:0 0 auto;font-weight:800;font-size:12.5px;font-variant-numeric:tabular-nums;min-width:30px;text-align:center;color:var(--txt);white-space:nowrap}
 #sec-matches.liveonly .mrow:not([data-status="live"]){display:none}
 #sec-matches.liveonly .mcard:not(:has(.mrow[data-status="live"])){display:none}
 body.density-compact .mrow{padding:8px 10px}
-@media(max-width:520px){.mrow{gap:6px;padding:9px 10px}.mstate{flex:0 0 58px}.mside{flex:0 0 50px}.mteam{font-size:12px}.mteam img{width:22px;height:22px}}
+@media(max-width:400px){.mrow{gap:5px;padding:6px 8px}.mside{flex:0 0 40px}.mteam{font-size:11.5px}.mteam img{width:18px;height:18px}}
 .mempty{border:1px dashed var(--line);border-radius:var(--radius);padding:16px;color:var(--dim);background:var(--card)}
 @media(max-width:520px){.mrow{grid-template-columns:48px 1fr auto;gap:8px;padding:10px 11px}.mteams{font-size:14px}.mwatch{font-size:11px;padding:2px 7px}}
 
@@ -544,12 +546,12 @@ ${s.matches ? matchesSection(d.fixtures) : ''}
           var row=document.querySelector('.mrow[data-mid="'+m.id+'"]'); if(!row) return;
           var st=row.querySelector('[data-role=state]');
           var sc=row.querySelector('[data-role=score]');
-          var txt=m.status==='live'?'مباشر':m.status==='ended'?'خلصت':(m.statusText||'لم تبدأ');
-          if(st){ st.textContent=txt; st.className='mstate'+(m.status==='live'?' live':''); }
+          var txt=m.status==='live'?'مباشر':m.status==='ended'?'انتهت':(m.statusText||'لم تبدأ');
+          if(st){ st.textContent=txt; st.className='mbadge'+(m.status==='live'?' live':m.status==='ended'?' done':''); }
           var val=(m.score&&m.score.h!=null&&m.score.a!=null)?(m.score.h+' - '+m.score.a):'';
-          var mend=row.querySelector('.mend');
+          var box=row.querySelector('.mteams');
           if(val){
-            if(!sc){ sc=document.createElement('span'); sc.className='mscore'; sc.setAttribute('data-role','score'); mend.insertBefore(sc, st||mend.firstChild); }
+            if(!sc){ sc=document.createElement('span'); sc.className='mscore'; sc.setAttribute('data-role','score'); var aw=box.querySelector('.mteam.away'); box.insertBefore(sc, aw||null); }
             if(sc.textContent!==val) sc.textContent=val;
           } else if(sc){ sc.parentNode.removeChild(sc); }
           row.setAttribute('data-status',m.status);
