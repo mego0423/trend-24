@@ -1,0 +1,52 @@
+'use strict';
+// بيبني نسخة HTML ثابتة تتحط على أي استضافة (Netlify / GitHub Pages) —
+// الصفحة نفسها بتجيب الترند الجديد من /api/* (Netlify proxy) كل ما حد يفتحها.
+const fs = require('fs');
+const path = require('path');
+const { collect } = require('./collect');
+const { renderPage } = require('./render');
+const store = require('./store');
+
+const ARAB = ['EG', 'SA', 'AE', 'KW', 'QA', 'MA', 'DZ', 'TN', 'JO', 'LB', 'IQ', 'US', 'GB'];
+const NEWS = [
+  'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9',
+  'https://feeds.bbci.co.uk/arabic/rss.xml',
+  'https://arabic.cnn.com/api/v1/rss/rss.xml',
+  'https://news.google.com/rss?hl=ar&gl=EG&ceid=EG:ar',
+  'https://www.youm7.com/rss/SectionRss?SectionID=65',
+  'https://feeds.bbci.co.uk/news/world/rss.xml',
+];
+const GAMES = [
+  'https://true-gaming.net/home/feed/',
+  'https://vga4a.com/feed/',
+  'https://arabhardware.net/feed/',
+  'https://www.pcgamer.com/rss/',
+  'https://www.eurogamer.net/feed',
+];
+
+function redirects() {
+  const lines = ['# بروكسي للمصادر: بيخلي الصفحة الثابتة تجيب داتا جديدة من غير سيرفر'];
+  ARAB.forEach((c) => lines.push('/api/gt/' + c + '  https://trends.google.com/trending/rss?geo=' + c + '  200'));
+  NEWS.forEach((u, i) => lines.push('/api/news/' + (i + 1) + '  ' + u + '  200'));
+  GAMES.forEach((u, i) => lines.push('/api/games/' + (i + 1) + '  ' + u + '  200'));
+  lines.push('/api/steam  https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/  200');
+  lines.push('/api/app/:id  https://store.steampowered.com/api/appdetails/:id  200');
+  return lines.join('\n') + '\n';
+}
+
+(async () => {
+  const data = await collect();
+  data.updatedAt = Date.now();
+  const outDir = path.join(__dirname, 'public');
+  fs.mkdirSync(outDir, { recursive: true });
+  const cfg = store.load();
+  cfg.live = true;
+  const html = renderPage(data, cfg);
+  fs.writeFileSync(path.join(outDir, 'index.html'), html);
+  fs.writeFileSync(path.join(outDir, 'feed.json'), JSON.stringify(data));
+  fs.writeFileSync(path.join(outDir, '_redirects'), redirects());
+  fs.copyFileSync(path.join(__dirname, 'app-client.js'), path.join(outDir, 'app.js'));
+  const heroSrc = path.join(__dirname, 'hero.jpg');
+  if (fs.existsSync(heroSrc)) fs.copyFileSync(heroSrc, path.join(outDir, 'hero.jpg'));
+  console.log('wrote public/: index.html ' + Math.round(html.length / 1024) + ' KB, app.js, _redirects (' + redirects().split('\n').length + ' rules)');
+})();

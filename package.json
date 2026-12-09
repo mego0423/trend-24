@@ -1,0 +1,12 @@
+{
+  "name": "trend-24",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ترند ٢٤ (Trend 24) - موقع بيجمع الترند المصري والعربي والعالمي أوتوماتيك",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build:static": "node build-static.js"
+  },
+  "engines": { "node": ">=18" }
+}

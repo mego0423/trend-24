@@ -1,0 +1,243 @@
+'use strict';
+const http = require('http');
+const zlib = require('zlib');
+const crypto = require('crypto');
+const { collect } = require('./collect');
+const { renderPage, prepare } = require('./render');
+const { loginPage, dashboard } = require('./admin');
+const store = require('./store');
+
+const PORT = process.env.PORT || 3000;
+const REFRESH_MIN = Number(process.env.REFRESH_MINUTES || 10);
+const state = { data: null, at: 0, error: null, refreshing: false };
+
+async function refresh() {
+  if (state.refreshing) return;
+  state.refreshing = true;
+  const t0 = Date.now();
+  try {
+    const data = await collect();
+    data.updatedAt = Date.now();
+    state.data = data;
+    state.at = Date.now();
+    state.error = null;
+    const bad = data.health.filter((h) => !h.ok).map((h) => h.name);
+    console.log('[refresh] ok in ' + (Date.now() - t0) + 'ms | egypt=' + data.egypt.length +
+      ' arab=' + data.arab.length + ' news=' + data.news.length + ' wiki=' + data.wiki.length +
+      (bad.length ? ' | failed: ' + bad.join(', ') : ''));
+  } catch (err) {
+    state.error = String(err.message || err);
+    console.error('[refresh] failed:', state.error);
+  } finally {
+    state.refreshing = false;
+  }
+}
+
+const LOADING = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>ترند ٢٤</title>
+<meta http-equiv="refresh" content="3">
+<style>body{background:#0a0d12;color:#e9eff7;font-family:Tahoma,sans-serif;display:flex;height:100vh;margin:0;align-items:center;justify-content:center;text-align:center}</style>
+</head><body><div><h1>بنجمع الترند دلوقت…</h1><p style="color:#8b9bb0">ثانية وهتلاقي الصفحة جاهزة</p></div></body></html>`;
+
+function cookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 200000) { reject(new Error('too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+function parseForm(body) {
+  const out = {};
+  for (const [k, v] of new URLSearchParams(body)) out[k] = v;
+  return out;
+}
+
+function send(res, status, body, type, req, extraHeaders) {
+  const buf = Buffer.from(body);
+  const headers = Object.assign({
+    'content-type': type + '; charset=utf-8',
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+  }, extraHeaders || {});
+  if (!extraHeaders || !extraHeaders['cache-control']) headers['cache-control'] = 'no-store';
+  const ae = String(req.headers['accept-encoding'] || '');
+  if (buf.length > 1200 && /\bgzip\b/.test(ae)) {
+    const gz = zlib.gzipSync(buf, { level: 6 });
+    headers['content-encoding'] = 'gzip';
+    headers['content-length'] = gz.length;
+    res.writeHead(status, headers);
+    return res.end(gz);
+  }
+  headers['content-length'] = buf.length;
+  res.writeHead(status, headers);
+  res.end(buf);
+}
+
+function redirect(res, to, headers) {
+  res.writeHead(303, Object.assign({ location: to, 'cache-control': 'no-store' }, headers || {}));
+  res.end();
+}
+
+// rate limit بسيط لدخول الأدمن
+const attempts = new Map();
+function tooMany(ip) {
+  const a = attempts.get(ip);
+  return a && a.until > Date.now() && a.count >= 6;
+}
+function noteFail(ip) {
+  const a = attempts.get(ip) || { count: 0, until: 0 };
+  a.count += 1;
+  a.until = Date.now() + 10 * 60 * 1000;
+  attempts.set(ip, a);
+}
+function clearFails(ip) { attempts.delete(ip); }
+
+const COOKIE = 'ta_admin';
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const ck = cookies(req);
+  const authed = store.validSession(ck[COOKIE]);
+
+  try {
+    if (path === '/health') {
+      const payload = {
+        ok: !!state.data,
+        updatedAt: state.data ? state.data.updatedAt : null,
+        ageSeconds: state.at ? Math.round((Date.now() - state.at) / 1000) : null,
+        error: state.error,
+        sources: state.data ? state.data.health : [],
+      };
+      return send(res, state.data ? 200 : 503, JSON.stringify(payload), 'application/json', req);
+    }
+
+    if (path === '/api/feed') {
+      if (!state.data) return send(res, 503, JSON.stringify({ error: 'not ready' }), 'application/json', req);
+      const d = prepare(state.data, store.load());
+      d.updatedAt = state.data.updatedAt;
+      return send(res, 200, JSON.stringify(d), 'application/json', req);
+    }
+
+    if (path === '/hero.jpg' || path === '/favicon.ico') {
+      if (path === '/favicon.ico') return send(res, 204, '', 'text/plain', req);
+      const img = require('fs').readFileSync(require('path').join(__dirname, 'hero.jpg'));
+      return send(res, 200, img, 'image/jpeg', req);
+    }
+
+    if (path === '/robots.txt') {
+      return send(res, 200, 'User-agent: *\nAllow: /\nDisallow: /admin\n', 'text/plain', req);
+    }
+
+    // ---------- admin ----------
+    if (path === '/admin' && req.method === 'GET') {
+      if (!authed) return send(res, 200, loginPage(url.searchParams.get('e') === '1' ? 'الباسورد غلط. جرّب تاني.' : ''), 'text/html', req);
+      const flash = url.searchParams.get('ok') || '';
+      return send(res, 200, dashboard(state.data || { egypt: [], arab: [], news: [], wiki: [], world: [], worldNews: [], health: [] }, store.load(), store.csrf(), flash), 'text/html', req);
+    }
+
+    if (path === '/admin/login' && req.method === 'POST') {
+      if (tooMany(ip)) return redirect(res, '/admin?e=1');
+      const form = parseForm(await readBody(req));
+      if (store.verify(form.password || '')) {
+        clearFails(ip);
+        const token = store.makeSession();
+        return redirect(res, '/admin?ok=' + encodeURIComponent('أهلاً بيك'), {
+          'set-cookie': COOKIE + '=' + encodeURIComponent(token) + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + 30 * 24 * 3600,
+        });
+      }
+      noteFail(ip);
+      return redirect(res, '/admin?e=1');
+    }
+
+    if (path === '/admin/logout' && req.method === 'POST') {
+      return redirect(res, '/admin', { 'set-cookie': COOKIE + '=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' });
+    }
+
+    if (path === '/admin/action' && req.method === 'POST') {
+      if (!authed) return redirect(res, '/admin');
+      const form = parseForm(await readBody(req));
+      if (form.csrf !== store.csrf()) return redirect(res, '/admin?ok=' + encodeURIComponent('الطلب مرفوض'));
+      const cfg = store.load();
+      const v = String(form.value || '').trim();
+      let msg = 'اتحفظ';
+      switch (form.action) {
+        case 'add_word':
+          if (v && !cfg.blockedWords.includes(v)) cfg.blockedWords.push(v);
+          msg = v ? 'اتضافت الكلمة: ' + v : 'اكتب كلمة الأول';
+          break;
+        case 'del_word':
+          cfg.blockedWords = cfg.blockedWords.filter((w) => w !== v);
+          msg = 'اتشالت الكلمة';
+          break;
+        case 'toggle_source':
+          cfg.blockedSources = cfg.blockedSources.includes(v)
+            ? cfg.blockedSources.filter((s) => s !== v)
+            : cfg.blockedSources.concat([v]);
+          msg = cfg.blockedSources.includes(v) ? 'اتقفل المصدر: ' + v : 'اتفتح المصدر: ' + v;
+          break;
+        case 'hide_item':
+          if (v && !cfg.hiddenItems.includes(v)) cfg.hiddenItems.push(v);
+          msg = 'العنصر اتخفي';
+          break;
+        case 'unhide_item':
+          cfg.hiddenItems = cfg.hiddenItems.filter((k) => k !== v);
+          msg = 'العنصر رجع';
+          break;
+        case 'save_sections':
+          for (const k of ['egypt', 'arab', 'news', 'games', 'wiki', 'world']) cfg.sections[k] = form['sec_' + k] === 'on';
+          msg = 'الأقسام اتحدثت';
+          break;
+        case 'set_password': {
+          const cur = String(form.current || '');
+          const next = String(form.next || '');
+          if (!store.verify(cur)) msg = 'الباسورد الحالي غلط';
+          else if (next.length < 6) msg = 'الباسورد الجديد قصير (٦ حروف على الأقل)';
+          else { store.setPassword(next); msg = 'الباسورد اتغير'; }
+          break;
+        }
+        default:
+          msg = 'مفيش حاجة اتعملت';
+      }
+      store.save();
+      return redirect(res, '/admin?ok=' + encodeURIComponent(msg));
+    }
+
+    if (path === '/admin/action') return redirect(res, '/admin');
+
+    if (path === '/') {
+      if (!state.data) return send(res, 200, LOADING, 'text/html', req);
+      return send(res, 200, renderPage(state.data, store.load()), 'text/html', req, { 'cache-control': 'public, max-age=60' });
+    }
+
+    send(res, 404, '<h1>404</h1>', 'text/html', req);
+  } catch (err) {
+    console.error('[http]', err);
+    send(res, 500, 'error', 'text/plain', req);
+  }
+});
+
+store.ensurePassword();
+server.listen(PORT, () => {
+  console.log('trend-24 on http://localhost:' + PORT + ' (refresh every ' + REFRESH_MIN + ' min)');
+});
+refresh().then(() => setInterval(refresh, Math.max(3, REFRESH_MIN) * 60 * 1000));
+
+process.on('SIGTERM', () => server.close(() => process.exit(0)));

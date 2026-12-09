@@ -1,0 +1,6 @@
+node_modules/
+data/config.json
+data/ADMIN-PASSWORD.txt
+public/
+.github/
+run-windows.bat

@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: trend-24
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    envVars:
+      - key: REFRESH_MINUTES
+        value: "10"
