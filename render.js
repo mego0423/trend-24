@@ -147,41 +147,81 @@ function designCss(cfg) {
   return `:root{--hot:${accent};--hot2:${accent2};--radius:${radius}px}html{font-size:${scale}%}`;
 }
 
+
+const LOGO = (kind, id) => 'https://imagecache.365scores.com/image/upload/f_png,w_64,h_64,c_limit,q_auto:eco/v1/' + kind + '/' + encodeURIComponent(id);
+const AR_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+function stateBadge(m) {
+  if (m.status === 'live') return '<span class="mbadge live">مباشر</span>';
+  if (m.status === 'ended') return '<span class="mbadge done">انتهت</span>';
+  return '<span class="mbadge">' + esc(m.statusText || 'لم تبدأ') + '</span>';
+}
+
 function matchRow(m) {
   const score = m.score && m.score.h != null && m.score.a != null ? m.score.h + ' - ' + m.score.a : '';
-  const state = m.status === 'live'
-    ? '<span class="mstate live">مباشر</span>'
-    : m.status === 'ended'
-      ? '<span class="mstate">خلصت</span>'
-      : '<span class="mstate">' + esc(m.statusText || 'لم تبدأ') + '</span>';
   const watch = m.watch
-    ? `<a class="mwatch" href="${esc(encodeURI(m.watch))}" target="_blank" rel="noopener">شوف على beIN</a>`
-    : '';
+    ? `<a class="mwatch" href="${esc(encodeURI(m.watch))}" target="_blank" rel="noopener">beIN</a>`
+    : '<span class="mnowatch">—</span>';
   return `<li class="mrow" data-mid="${esc(m.id)}" data-status="${esc(m.status)}">
-    <span class="mtime">${esc(m.kickoff)}</span>
-    <span class="mmid">
-      <span class="mteams">${esc(m.home)} <em>×</em> ${esc(m.away)}</span>
-      <span class="mcomp">${esc(m.comp)}</span>
+    <span class="mteams">
+      <span class="mteam home"><span>${esc(m.home)}</span>${m.homeId ? `<img src="${esc(LOGO('Competitors', m.homeId))}" alt="" loading="lazy" width="26" height="26">` : ''}</span>
+      <span class="mscore" data-role="score">${esc(score)}</span>
+      <span class="mteam away">${m.awayId ? `<img src="${esc(LOGO('Competitors', m.awayId))}" alt="" loading="lazy" width="26" height="26">` : ''}<span>${esc(m.away)}</span></span>
     </span>
-    <span class="mend">${score ? '<span class="mscore" data-role="score">' + esc(score) + '</span>' : ''}${state.replace('<span class="mstate', '<span data-role="state" class="mstate')}${watch}</span>
+    <span class="mstate">${stateBadge(m)}<em class="mtime">${esc(m.kickoff)}</em></span>
+    <span class="mside">${watch}</span>
   </li>`;
 }
 
+function dayStrip(days, selected) {
+  const chips = days.map((d) => `<button class="dchip${d.date === selected ? ' on' : ''}" data-d="${esc(d.date)}" type="button">
+      <b>${esc(d.dayNum)}</b><i>${esc(d.dayName)}</i></button>`).join('');
+  return `<div class="mstrip"><button class="dnav" data-dir="-1" type="button" aria-label="أيام قبل">›</button>
+    <div class="dchips" id="dchips">${chips}</div>
+    <button class="dnav" data-dir="1" type="button" aria-label="أيام بعد">‹</button></div>`;
+}
+
 function matchesSection(fx) {
-  const days = (fx.days || []).filter((d) => d.matches && d.matches.length);
-  if (!days.length) {
-    return `<section id="sec-matches"><h2 id="matches">مباريات اليوم</h2>
-    <p class="mempty">مفيش مباريات في الدوري المصري والدوريات الكبيرة النهاردة ولا بكرة.</p></section>`;
+  const day = (fx.days || [])[0] || { matches: [], date: '', label: 'النهاردة' };
+  const matches = day.matches || [];
+  const comps = [];
+  const byComp = new Map();
+  for (const m of matches) {
+    if (!byComp.has(m.compId)) { byComp.set(m.compId, { id: m.compId, name: m.comp, matches: [] }); comps.push(byComp.get(m.compId)); }
+    byComp.get(m.compId).matches.push(m);
   }
-  return `<section id="sec-matches">
-  <h2 id="matches">مباريات اليوم</h2>
-  <p class="sub"><b class="tz">كل التوقيتات بتوقيت القاهرة</b> · الدوري المصري وأهم الدوريات الأوروبية · لينك المشاهدة لصفحة البطولة الرسمية على beIN</p>
-  <div class="mdays">${days.map((d) => `
-    <div class="mday">
-      <div class="mhead"><b>${esc(d.label)}</b><span>${esc(d.dateLabel || '')}</span></div>
-      <ul class="mlist">${d.matches.map(matchRow).join('')}</ul>
-    </div>`).join('')}</div>
-</section>`;
+  const strip = dayStrip(fx.strip || [], day.date);
+  const filter = `<div class="mctl">
+      <select class="msel" id="mcompsel" aria-label="كل البطولات">
+        <option value="all">كل البطولات</option>
+        ${comps.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}
+      </select>
+      <button class="mlive" id="mlivetoggle" type="button"><span class="dot"></span>مباشر اليوم</button>
+      <span class="mcount">${matches.length} مباراة · ${comps.length} بطولة</span>
+    </div>`;
+
+  if (!matches.length) {
+    return `<section id="sec-matches" data-day="${esc(day.date)}">
+      <div class="mtop"><h2 id="matches"><span class="cal">📅</span> مباريات اليوم</h2></div>
+      <p class="sub"><b class="tz">كل التوقيتات بتوقيت القاهرة</b></p>
+      ${strip}${filter}
+      <p class="mempty">مفيش مباريات في الدوري المصري والدوريات الكبيرة في اليوم ده.</p>
+    </section>`;
+  }
+
+  const cards = comps.map((c) => `
+    <div class="mcard" data-comp="${esc(c.id)}">
+      <div class="mcardhead"><span class="cname">${esc(c.name)}</span>${c.id ? `<img src="${esc(LOGO('Competitions', c.id))}" alt="" loading="lazy" width="22" height="22">` : ''}</div>
+      <ul class="mlist">${c.matches.map(matchRow).join('')}</ul>
+    </div>`).join('');
+
+  return `<section id="sec-matches" data-day="${esc(day.date)}">
+    <div class="mtop"><h2 id="matches"><span class="cal">📅</span> مباريات اليوم</h2>
+      <span class="mdaylabel">${esc(day.label || '')} · ${esc(day.dateLabel || '')}</span></div>
+    <p class="sub"><b class="tz">كل التوقيتات بتوقيت القاهرة</b> · لينك المشاهدة لصفحة البطولة الرسمية على beIN</p>
+    ${strip}${filter}
+    <div class="mcards">${cards}</div>
+  </section>`;
 }
 
 const CSS = `
@@ -278,35 +318,53 @@ footer b{color:#0a0d12;font-weight:800}
 .health span{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:#fff}
 .health .bad{color:#b42318;border-color:#fecdca;background:#fff1f0}
 
-.mdays{display:grid;gap:14px}
-.mday{border:1px solid var(--line);border-radius:var(--radius);background:var(--card);overflow:hidden}
-.mhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:11px 14px;background:var(--bg2);border-bottom:1px solid var(--line);font-size:14px}
-.mhead b{font-size:15px}
-.mhead span{color:var(--dim);font-size:13px}
+.mtop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.mtop h2{margin:30px 0 6px}
+.mtop h2::before{display:none}
+.cal{font-size:16px}
+.mdaylabel{font-size:12.5px;color:var(--dim)}
+.mstrip{display:flex;align-items:center;gap:6px;margin:10px 0 8px}
+.dchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
+.dchips::-webkit-scrollbar{display:none}
+.dchip{flex:0 0 auto;min-width:52px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 8px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);cursor:pointer;font-family:inherit}
+.dchip b{font-size:15px;font-weight:800;line-height:1}
+.dchip i{font-size:10.5px;font-style:normal;color:var(--dim)}
+.dchip.on{background:var(--hot);border-color:var(--hot);color:#fff}
+.dchip.on i{color:#ffe3e3}
+.dnav{flex:0 0 auto;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--dim);font-size:16px;line-height:1;cursor:pointer}
+.mctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+.msel{font-family:inherit;font-size:13px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt)}
+.mlive{display:inline-flex;align-items:center;gap:6px;font-family:inherit;font-size:12.5px;padding:6px 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--txt);cursor:pointer}
+.mlive .dot{width:7px;height:7px;border-radius:50%;background:var(--hot)}
+.mlive.on{background:var(--hot);border-color:var(--hot);color:#fff}
+.mlive.on .dot{background:#fff}
+.mcount{margin-inline-start:auto;font-size:12.5px;color:var(--dim)}
+.mcards{display:grid;gap:12px}
+.mcard{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
+.mcardhead{display:flex;align-items:center;gap:8px;background:#0b0d12;color:#fff;padding:8px 12px;font-weight:800;font-size:14px}
+.mcardhead img{width:22px;height:22px;border-radius:50%;background:#fff}
 .mlist{list-style:none;margin:0;padding:0}
-.mrow{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;padding:11px 14px;border-top:1px solid var(--line)}
+.mrow{display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
 .mrow:first-child{border-top:0}
-.mtime{font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}
-.mmid{display:flex;flex-direction:column;gap:3px;min-width:0}
-.mteams{font-size:15px;font-weight:600;line-height:1.35}
-.mteams em{color:var(--dim);font-style:normal;font-weight:400;padding:0 3px}
-.mcomp{font-size:12px;color:var(--dim)}
-.mend{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
-.mscore{font-weight:800;font-variant-numeric:tabular-nums;background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:2px 8px;font-size:14px}
-.mstate{font-size:12px;color:var(--dim)}
-.mstate.live{color:#fff;background:var(--hot);border-radius:999px;padding:2px 8px;font-weight:700}
-.mwatch{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;color:var(--hot);text-decoration:none;font-weight:700;white-space:nowrap}
-.mwatch:hover{background:#fff5f5}
-.tz{color:var(--hot);font-weight:800}
-body.density-compact .grid{gap:8px}
-body.density-compact .card .thumb{height:104px}
-body.density-compact .card.big .thumb{height:150px}
-body.density-compact .cbody{padding:9px 11px 11px;gap:5px}
-body.density-compact .mrow{padding:8px 11px}
-body.density-wide .grid{gap:18px}
-body.density-wide .card .thumb{height:170px}
-body.density-wide .card.big .thumb{height:230px}
-body.density-wide .cbody{padding:16px 18px 18px;gap:9px}
+.mside{flex:0 0 58px;text-align:center;font-size:11px;color:var(--dim)}
+.mwatch{font-size:11px;font-weight:800;color:var(--hot);border:1px solid var(--line);border-radius:999px;padding:2px 8px;text-decoration:none;white-space:nowrap}
+.mnowatch{color:#c9d1da}
+.mstate{flex:0 0 64px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.mbadge{font-size:11px;border:1px solid var(--line);border-radius:8px;padding:2px 7px;color:var(--dim);white-space:nowrap}
+.mbadge.live{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:800}
+.mbadge.done{background:var(--bg2);color:var(--txt)}
+.mtime{font-style:normal;font-size:12px;color:var(--txt);font-weight:700;font-variant-numeric:tabular-nums}
+.mteams{flex:1 1 auto;display:flex;align-items:center;gap:6px;min-width:0}
+.mteam{flex:1 1 0;display:flex;align-items:center;gap:5px;min-width:0;font-size:12.5px;font-weight:700;line-height:1.25}
+.mteam.home{justify-content:flex-start;text-align:start}
+.mteam.away{justify-content:flex-end;text-align:end}
+.mteam img{width:24px;height:24px;object-fit:contain;flex:0 0 auto}
+.mteam span{min-width:0;overflow-wrap:anywhere}
+.mscore{flex:0 0 auto;font-weight:800;font-size:14px;font-variant-numeric:tabular-nums;min-width:36px;text-align:center;color:var(--txt)}
+#sec-matches.liveonly .mrow:not([data-status="live"]){display:none}
+#sec-matches.liveonly .mcard:not(:has(.mrow[data-status="live"])){display:none}
+body.density-compact .mrow{padding:8px 10px}
+@media(max-width:520px){.mrow{gap:6px;padding:9px 10px}.mstate{flex:0 0 58px}.mside{flex:0 0 50px}.mteam{font-size:12px}.mteam img{width:22px;height:22px}}
 .mempty{border:1px dashed var(--line);border-radius:var(--radius);padding:16px;color:var(--dim);background:var(--card)}
 @media(max-width:520px){.mrow{grid-template-columns:48px 1fr auto;gap:8px;padding:10px 11px}.mteams{font-size:14px}.mwatch{font-size:11px;padding:2px 7px}}
 
@@ -433,6 +491,40 @@ ${s.matches ? matchesSection(d.fixtures) : ''}
     });
     var active=chips.querySelector('.chip.on'); if(active) apply(active.dataset.code);
   }
+  // قسم المباريات: أيام، فلتر بطولات، ومباشر
+  document.addEventListener('click',function(e){
+    var chip=e.target.closest('.dchip');
+    var sec=document.getElementById('sec-matches');
+    if(chip && sec && chip.dataset.d && chip.dataset.d!==sec.dataset.day){
+      var d=chip.dataset.d;
+      fetch('/matches?d='+encodeURIComponent(d)).then(function(r){return r.ok?r.text():null}).then(function(html){
+        if(!html) return;
+        var tmp=document.createElement('div'); tmp.innerHTML=html;
+        var fresh=tmp.querySelector('#sec-matches');
+        var cur=document.getElementById('sec-matches');
+        if(fresh&&cur) cur.parentNode.replaceChild(fresh,cur);
+      }).catch(function(){});
+      return;
+    }
+    var nav=e.target.closest('.dnav');
+    if(nav){ var box=document.getElementById('dchips'); if(box) box.scrollBy({left:(nav.dataset.dir==='1'?-1:1)*160,behavior:'smooth'}); }
+    var lv=e.target.closest('#mlivetoggle');
+    if(lv && sec){ sec.classList.toggle('liveonly'); lv.classList.toggle('on'); }
+  });
+  document.addEventListener('change',function(e){
+    if(e.target.id!=='mcompsel') return;
+    var sec=document.getElementById('sec-matches'); if(!sec) return;
+    var v=e.target.value;
+    [].forEach.call(sec.querySelectorAll('.mcard'),function(c){ c.hidden = (v!=='all' && c.dataset.comp!==v); });
+  });
+
+  // خلّي يوم النهاردة في نص شريط الأيام
+  (function(){
+    var box=document.getElementById('dchips'); if(!box) return;
+    var on=box.querySelector('.dchip.on'); if(!on) return;
+    box.scrollLeft = on.offsetLeft - (box.clientWidth/2) + (on.clientWidth/2);
+  })();
+
   var stamp=document.body.dataset.updated;
   setInterval(function(){
     if(document.hidden) return;
@@ -475,4 +567,4 @@ ${cfg && cfg.live ? '<script src="/app.js" defer></script>' : ''}
 </html>`;
 }
 
-module.exports = { renderPage, prepare, itemKey, esc, CSS };
+module.exports = { renderPage, prepare, matchesSection, itemKey, esc, CSS };

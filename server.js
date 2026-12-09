@@ -3,7 +3,7 @@ const http = require('http');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const { collect } = require('./collect');
-const { renderPage, prepare } = require('./render');
+const { renderPage, prepare, matchesSection } = require('./render');
 const { loginPage, dashboard } = require('./admin');
 const store = require('./store');
 
@@ -136,9 +136,17 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, JSON.stringify(d), 'application/json', req);
     }
 
+    if (path === '/matches') {
+      const fixtures = require('./fixtures');
+      const d = url.searchParams.get('d') || fixtures.cairoDate(0);
+      const fx = await fixtures.loadDay(d);
+      return send(res, 200, matchesSection(fx), 'text/html', req);
+    }
+
     if (path === '/api/fixtures') {
       const fixtures = require('./fixtures');
-      const fx = await fixtures.loadLive();
+      const d = url.searchParams.get('d');
+      const fx = d ? await fixtures.loadDay(d) : await fixtures.loadLive();
       return send(res, 200, JSON.stringify(fx || { days: [] }), 'application/json', req);
     }
 

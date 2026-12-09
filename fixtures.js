@@ -67,6 +67,8 @@ function normalize(game) {
     watch: comp.watch || null,
     home: String(home.name).trim(),
     away: String(away.name).trim(),
+    homeId: home.id || null,
+    awayId: away.id || null,
     iso: game.startTime,
     kickoff: cairoClock(game.startTime),
     status,
@@ -101,6 +103,43 @@ async function loadLive(force) {
   return cache.data;
 }
 
+const AR_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+function shiftDate(dateStr, n) {
+  const d = new Date(dateStr + 'T12:00:00+02:00');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function dayLabelFor(dateStr) {
+  const today = cairoDate(0);
+  const diff = Math.round((new Date(dateStr + 'T12:00:00+02:00') - new Date(today + 'T12:00:00+02:00')) / 86400000);
+  return diff === 0 ? 'النهاردة' : diff === 1 ? 'بكرة' : diff === -1 ? 'امبارح' : '';
+}
+function stripFor(dateStr) {
+  const out = [];
+  for (let n = -6; n <= 7; n++) {
+    const d = shiftDate(dateStr, n);
+    let dayName = '';
+    try { dayName = new Intl.DateTimeFormat('ar-EG', { weekday: 'short', timeZone: 'Africa/Cairo' }).format(new Date(d + 'T12:00:00+02:00')); } catch (e) { dayName = ''; }
+    out.push({ date: d, dayNum: String(Number(d.slice(8, 10))), dayName });
+  }
+  return out;
+}
+const dayCache = new Map();
+async function loadDay(dateStr) {
+  const hit = dayCache.get(dateStr);
+  if (hit && Date.now() - hit.at < 3 * 60 * 1000) return hit.data;
+  let matches = [];
+  try { matches = await fetchDay(dateStr); } catch (e) { matches = []; }
+  const dl = cairoDayLabel(dateStr, 0);
+  const data = {
+    days: [{ date: dateStr, label: dayLabelFor(dateStr), dateLabel: dl.date, matches }],
+    strip: stripFor(dateStr),
+    count: matches.length,
+  };
+  dayCache.set(dateStr, { at: Date.now(), data });
+  return data;
+}
+
 async function load(force) {
   if (!force && cache.data && Date.now() - cache.at < TTL) return cache.data;
   const days = [];
@@ -113,9 +152,9 @@ async function load(force) {
     const dl = cairoDayLabel(dateStr, offset);
     days.push({ date: dateStr, label: dl.label, dateLabel: dl.date, matches });
   }
-  const data = { fetchedAt: Date.now(), days, count: days.reduce((n, d) => n + d.matches.length, 0) };
+  const data = { fetchedAt: Date.now(), days, strip: stripFor(days[0] ? days[0].date : cairoDate(0)), count: days.reduce((n, d) => n + d.matches.length, 0) };
   cache = { at: Date.now(), data };
   return data;
 }
 
-module.exports = { load, loadLive, COMPS };
+module.exports = { load, loadLive, loadDay, stripFor, cairoDate, COMPS };
