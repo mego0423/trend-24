@@ -476,6 +476,7 @@ function renderPage(data, cfg) {
 <title>ترند ٢٤ | Trend 24 — ترند مصر والخليج والعالم لحظة بلحظة</title>
 <meta name="description" content="ترند ٢٤ — ترند مصر الأول، وبعده ترند الخليج والعالم العربي، وأخبار الساعة، ونتايج الماتشات، والأكثر قراءة، ثم ترند الأجانب. بيتجمع أوتوماتيك كل شوية.">
 <meta name="theme-color" content="#ffffff">
+<meta name="google-site-verification" content="5ghWhs7B9iRHkwOiJdjdFO1eC7kbwzvZ-7CM693ANTc" />
 <link rel="canonical" href="${SITE}/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ترند ٢٤ | Trend 24">

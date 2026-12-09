@@ -34,7 +34,8 @@ async function refresh() {
 }
 
 const LOADING = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>ترند ٢٤</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google-site-verification" content="5ghWhs7B9iRHkwOiJdjdFO1eC7kbwzvZ-7CM693ANTc" /><title>ترند ٢٤</title>
 <meta http-equiv="refresh" content="3">
 <style>body{background:#0a0d12;color:#e9eff7;font-family:Tahoma,sans-serif;display:flex;height:100vh;margin:0;align-items:center;justify-content:center;text-align:center}</style>
 </head><body><div><h1>بنجمع الترند دلوقت…</h1><p style="color:#8b9bb0">ثانية وهتلاقي الصفحة جاهزة</p></div></body></html>`;
