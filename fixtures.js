@@ -12,7 +12,9 @@ const COMPS = [
 ];
 const BY_ID = new Map(COMPS.map((c) => [c.id, c]));
 const TTL = 12 * 60 * 1000;
+const LIVE_TTL = 25 * 1000;
 let cache = { at: 0, data: null };
+let liveAt = 0;
 
 function get(url) {
   return new Promise((resolve, reject) => {
@@ -83,6 +85,22 @@ async function fetchDay(dateStr) {
   return list;
 }
 
+// refresh only today's list, for live scores (short TTL)
+async function loadLive(force) {
+  if (!force && liveAt && Date.now() - liveAt < LIVE_TTL) return cache.data;
+  const dateStr = cairoDate(0);
+  let matches = [];
+  try { matches = await fetchDay(dateStr); } catch (e) { matches = []; }
+  matches = matches.filter((m) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(m.iso)) === dateStr; } catch (e) { return false; } });
+  if (cache.data) {
+    const day = (cache.data.days || []).find((d) => d.date === dateStr);
+    if (day) day.matches = matches;
+    cache.data.count = (cache.data.days || []).reduce((n, d) => n + d.matches.length, 0);
+  }
+  liveAt = Date.now();
+  return cache.data;
+}
+
 async function load(force) {
   if (!force && cache.data && Date.now() - cache.at < TTL) return cache.data;
   const days = [];
@@ -100,4 +118,4 @@ async function load(force) {
   return data;
 }
 
-module.exports = { load, COMPS };
+module.exports = { load, loadLive, COMPS };

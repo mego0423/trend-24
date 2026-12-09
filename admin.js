@@ -2,6 +2,8 @@
 const { CSS, esc, itemKey } = require('./render');
 
 const EXTRA = `
+:root{--bg:#0b1016;--bg2:#111823;--card:#141b25;--line:#28323f;--txt:#eaf0f7;--dim:#a6b6c8;--hot:#ff4d4f;--hot2:#ff9f43}
+body{background:var(--bg);color:var(--txt)}
 .admin{padding:16px 0 60px}
 .acard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
 .acard h2{margin:0 0 10px;font-size:16px}
@@ -13,6 +15,8 @@ button,.btn{font-family:inherit;font-size:13px;cursor:pointer;border-radius:10px
 button.primary{background:linear-gradient(135deg,var(--hot),var(--hot2));border:0;color:#1a0d08;font-weight:800}
 button.danger{color:#ff9a9a;border-color:rgba(255,77,79,.35)}
 button.small{padding:3px 9px;font-size:12px}
+input[type=number],select{font-family:inherit;font-size:14px;background:#0e141c;border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:9px 11px;max-width:150px}
+input[type=color]{width:52px;height:36px;padding:2px;border:1px solid var(--line);border-radius:8px;background:#0e141c}
 input[type=text],input[type=password]{font-family:inherit;font-size:14px;background:#0e141c;border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:9px 11px;width:100%}
 .form{display:flex;gap:8px;align-items:center;margin-bottom:10px}
 .chips2{display:flex;flex-wrap:wrap;gap:6px}
@@ -78,6 +82,8 @@ function dashboard(data, cfg, csrf, flash, error) {
   if (data.games && (data.games.top || []).length) labels.add('ستيم');
   ((data.games && data.games.news) || []).forEach((n) => labels.add(n.source));
 
+  const D = Object.assign({ scale: 100, density: 'normal', accent: '#e11d2e', accent2: '#f97316', radius: 16 }, cfg.design || {});
+  const sources = cfg.sources || [];
   const words = cfg.blockedWords || [];
   const hidden = cfg.hiddenItems || [];
   const blockedSrc = new Set(cfg.blockedSources || []);
@@ -146,6 +152,44 @@ function dashboard(data, cfg, csrf, flash, error) {
         <input type="hidden" name="action" value="toggle_source"><input type="hidden" name="value" value="${esc(l)}">
         <button class="${blockedSrc.has(l) ? '' : 'danger'}" style="font-size:12px">${blockedSrc.has(l) ? 'افتح' : 'اقفل'}</button></form></span>`).join('')}
     </div>
+  </div>
+
+  <div class="acard">
+    <h2>مصادرك</h2>
+    <p class="hint">زوّد أي موقع أو RSS بنفسك. بيتجمع مع الأخبار وبيظهر على الموقع باسمه، وتقدر تقفله أو تشيله في أي وقت.</p>
+    <form class="form" method="post" action="/admin/action">
+      <input type="hidden" name="csrf" value="${csrf}">
+      <input type="hidden" name="action" value="add_source">
+      <input type="text" name="name" placeholder="اسم المصدر" style="max-width:150px">
+      <input type="text" name="url" placeholder="لينك RSS أو صفحة https://...">
+      <button class="primary">زوّد</button>
+    </form>
+    <div class="chips2">
+      ${sources.length ? sources.map((x) => `<span class="tag">${esc(x.name || x.url)}
+        <form method="post" action="/admin/action"><input type="hidden" name="csrf" value="${csrf}">
+        <input type="hidden" name="action" value="del_source"><input type="hidden" name="value" value="${esc(x.url)}">
+        <button title="مسح">×</button></form></span>`).join('') : '<span class="hint">مفيش مصادر زيادة</span>'}
+    </div>
+  </div>
+
+  <div class="acard">
+    <h2>شكل الموقع</h2>
+    <p class="hint">تحكم في حجم الخط، المسافات وحجم الكروت، والألوان. أي تغيير بيظهر على الموقع العام على طول.</p>
+    <form method="post" action="/admin/action">
+      <input type="hidden" name="csrf" value="${csrf}">
+      <input type="hidden" name="action" value="save_design">
+      <label class="sw"><span>حجم الخط</span><span style="display:flex;align-items:center;gap:6px"><input type="number" name="scale" min="80" max="140" step="5" value="${esc(D.scale)}"><span class="hint">%</span></span></label>
+      <label class="sw"><span>المسافات وحجم الكروت</span>
+        <select name="density">
+          <option value="compact"${D.density === 'compact' ? ' selected' : ''}>مضغوط</option>
+          <option value="normal"${D.density === 'normal' ? ' selected' : ''}>عادي</option>
+          <option value="wide"${D.density === 'wide' ? ' selected' : ''}>واسع</option>
+        </select></label>
+      <label class="sw"><span>لون التمييز</span><input type="color" name="accent" value="${esc(D.accent)}"></label>
+      <label class="sw"><span>لون التمييز الثاني</span><input type="color" name="accent2" value="${esc(D.accent2)}"></label>
+      <label class="sw"><span>استدارة الحواف</span><span style="display:flex;align-items:center;gap:6px"><input type="number" name="radius" min="0" max="28" step="2" value="${esc(D.radius)}"><span class="hint">px</span></span></label>
+      <div style="margin-top:12px"><button class="primary">حفظ الشكل</button></div>
+    </form>
   </div>
 
   <div class="acard">

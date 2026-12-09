@@ -12,6 +12,8 @@ const DEFAULTS = {
   hiddenItems: [],
   blockedWords: [],
   blockedSources: [],
+  sources: [],
+  design: { scale: 100, density: 'normal', accent: '#e11d2e', accent2: '#f97316', radius: 16 },
   passwordHash: null,
   salt: null,
   sessionSecret: crypto.randomBytes(32).toString('hex'),

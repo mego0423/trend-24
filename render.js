@@ -137,6 +137,16 @@ function newsItem(n) {
   </li>`;
 }
 
+function designCss(cfg) {
+  const d = Object.assign({ scale: 100, density: 'normal', accent: '#e11d2e', accent2: '#f97316', radius: 16 }, (cfg && cfg.design) || {});
+  const safe = (v, re, dflt) => (re.test(String(v || '')) ? String(v) : dflt);
+  const accent = safe(d.accent, /^#[0-9a-fA-F]{6}$/, '#e11d2e');
+  const accent2 = safe(d.accent2, /^#[0-9a-fA-F]{6}$/, '#f97316');
+  const scale = Math.min(140, Math.max(80, Number(d.scale) || 100));
+  const radius = Math.min(28, Math.max(0, Number.isFinite(Number(d.radius)) ? Number(d.radius) : 16));
+  return `:root{--hot:${accent};--hot2:${accent2};--radius:${radius}px}html{font-size:${scale}%}`;
+}
+
 function matchRow(m) {
   const score = m.score && m.score.h != null && m.score.a != null ? m.score.h + ' - ' + m.score.a : '';
   const state = m.status === 'live'
@@ -147,13 +157,13 @@ function matchRow(m) {
   const watch = m.watch
     ? `<a class="mwatch" href="${esc(encodeURI(m.watch))}" target="_blank" rel="noopener">شوف على beIN</a>`
     : '';
-  return `<li class="mrow">
+  return `<li class="mrow" data-mid="${esc(m.id)}" data-status="${esc(m.status)}">
     <span class="mtime">${esc(m.kickoff)}</span>
     <span class="mmid">
       <span class="mteams">${esc(m.home)} <em>×</em> ${esc(m.away)}</span>
       <span class="mcomp">${esc(m.comp)}</span>
     </span>
-    <span class="mend">${score ? '<span class="mscore">' + esc(score) + '</span>' : ''}${state}${watch}</span>
+    <span class="mend">${score ? '<span class="mscore" data-role="score">' + esc(score) + '</span>' : ''}${state.replace('<span class="mstate', '<span data-role="state" class="mstate')}${watch}</span>
   </li>`;
 }
 
@@ -165,7 +175,7 @@ function matchesSection(fx) {
   }
   return `<section id="sec-matches">
   <h2 id="matches">مباريات اليوم</h2>
-  <p class="sub">الدوري المصري وأهم الدوريات الأوروبية — كل التوقيتات بتوقيت القاهرة. لينك المشاهدة بيوصّل لصفحة البطولة الرسمية على beIN، وبنحطه بس لما يكون الناقل معروف.</p>
+  <p class="sub"><b class="tz">كل التوقيتات بتوقيت القاهرة</b> · الدوري المصري وأهم الدوريات الأوروبية · لينك المشاهدة لصفحة البطولة الرسمية على beIN</p>
   <div class="mdays">${days.map((d) => `
     <div class="mday">
       <div class="mhead"><b>${esc(d.label)}</b><span>${esc(d.dateLabel || '')}</span></div>
@@ -287,6 +297,16 @@ footer b{color:#0a0d12;font-weight:800}
 .mstate.live{color:#fff;background:var(--hot);border-radius:999px;padding:2px 8px;font-weight:700}
 .mwatch{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;color:var(--hot);text-decoration:none;font-weight:700;white-space:nowrap}
 .mwatch:hover{background:#fff5f5}
+.tz{color:var(--hot);font-weight:800}
+body.density-compact .grid{gap:8px}
+body.density-compact .card .thumb{height:104px}
+body.density-compact .card.big .thumb{height:150px}
+body.density-compact .cbody{padding:9px 11px 11px;gap:5px}
+body.density-compact .mrow{padding:8px 11px}
+body.density-wide .grid{gap:18px}
+body.density-wide .card .thumb{height:170px}
+body.density-wide .card.big .thumb{height:230px}
+body.density-wide .cbody{padding:16px 18px 18px;gap:9px}
 .mempty{border:1px dashed var(--line);border-radius:var(--radius);padding:16px;color:var(--dim);background:var(--card)}
 @media(max-width:520px){.mrow{grid-template-columns:48px 1fr auto;gap:8px;padding:10px 11px}.mteams{font-size:14px}.mwatch{font-size:11px;padding:2px 7px}}
 
@@ -328,9 +348,9 @@ function renderPage(data, cfg) {
 <meta property="og:description" content="أكتر الكلمات بحثًا في مصر والخليج والعالم العربي، بتتحدث أوتوماتيك.">
 ${heroImg ? `<meta property="og:image" content="${esc(heroImg)}">` : ''}
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
-<style>${CSS}</style>
+<style>${CSS}</style><style>${designCss(cfg)}</style>
 </head>
-<body data-updated="${d.updatedAt}">
+<body class="density-${esc(((cfg && cfg.design) || {}).density || 'normal')}" data-updated="${d.updatedAt}">
 <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff4d4f"/><stop offset="1" stop-color="#ff9f43"/></linearGradient></defs></svg>
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><svg viewBox="0 0 24 24"><path d="M12 2c1.6 4.2-1.2 5.6-1.2 8.2 0 1.4 1 2.3 2.1 2.3 1.6 0 2.4-1.5 2.2-3 2 1.6 3.4 3.7 3.4 6.1A6.5 6.5 0 0 1 12 22a6.5 6.5 0 0 1-6.5-6.4c0-4.6 4.9-6.7 6.5-13.6z"/></svg><span class="brand-ar">ترند ٢٤</span><span class="brand-en">Trend 24</span></a>
@@ -420,6 +440,33 @@ ${s.matches ? matchesSection(d.fixtures) : ''}
       if(j && String(j.updatedAt)!==String(stamp)) location.reload();
     }).catch(function(){});
   },180000);
+
+  // نتيجة الماتشات الحية: تحديث كل 30 ثانية
+  var rows=[].slice.call(document.querySelectorAll('.mrow[data-mid]'));
+  if(rows.length){
+    var tick=function(){
+      if(document.hidden) return;
+      fetch('/api/fixtures',{headers:{accept:'application/json'}}).then(function(r){return r.ok?r.json():null}).then(function(j){
+        if(!j||!j.days) return;
+        j.days.forEach(function(day){(day.matches||[]).forEach(function(m){
+          var row=document.querySelector('.mrow[data-mid="'+m.id+'"]'); if(!row) return;
+          var st=row.querySelector('[data-role=state]');
+          var sc=row.querySelector('[data-role=score]');
+          var txt=m.status==='live'?'مباشر':m.status==='ended'?'خلصت':(m.statusText||'لم تبدأ');
+          if(st){ st.textContent=txt; st.className='mstate'+(m.status==='live'?' live':''); }
+          var val=(m.score&&m.score.h!=null&&m.score.a!=null)?(m.score.h+' - '+m.score.a):'';
+          var mend=row.querySelector('.mend');
+          if(val){
+            if(!sc){ sc=document.createElement('span'); sc.className='mscore'; sc.setAttribute('data-role','score'); mend.insertBefore(sc, st||mend.firstChild); }
+            if(sc.textContent!==val) sc.textContent=val;
+          } else if(sc){ sc.parentNode.removeChild(sc); }
+          row.setAttribute('data-status',m.status);
+        });});
+      }).catch(function(){});
+    };
+    setInterval(tick,30000);
+    document.addEventListener('visibilitychange',function(){ if(!document.hidden) tick(); });
+  }
 })();
 </script>
 ${cfg && cfg.live ? '<script src="/app.js" defer></script>' : ''}

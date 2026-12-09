@@ -249,7 +249,18 @@ async function collect() {
     timed('مباريات', () => fixtures.load(), { days: [], count: 0 }),
   ]);
 
-  const news = newsLists.flat()
+  // مصادر المستخدم من لوحة التحكم
+  let customNews = [];
+  try {
+    const cfg = require('./store').load();
+    const custom = (cfg.sources || []).filter((x) => x && x.url);
+    if (custom.length) {
+      const got = await Promise.all(custom.map((c) => timed('مصدر ' + c.name, () => newsFrom({ name: c.name, url: c.url }), [])));
+      customNews = got.flat();
+    }
+  } catch (e) { customNews = []; }
+
+  const news = customNews.concat(newsLists.flat())
     .filter((n) => n.title && n.url)
     .sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
   const deduped = [];

@@ -136,6 +136,12 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, JSON.stringify(d), 'application/json', req);
     }
 
+    if (path === '/api/fixtures') {
+      const fixtures = require('./fixtures');
+      const fx = await fixtures.loadLive();
+      return send(res, 200, JSON.stringify(fx || { days: [] }), 'application/json', req);
+    }
+
     if (path === '/hero.jpg' || path === '/favicon.ico') {
       if (path === '/favicon.ico') return send(res, 204, '', 'text/plain', req);
       const img = require('fs').readFileSync(require('path').join(__dirname, 'hero.jpg'));
@@ -193,6 +199,33 @@ const server = http.createServer(async (req, res) => {
             : cfg.blockedSources.concat([v]);
           msg = cfg.blockedSources.includes(v) ? 'اتقفل المصدر: ' + v : 'اتفتح المصدر: ' + v;
           break;
+        case 'add_source': {
+          const name = String(form.name || '').trim();
+          const url = String(form.url || '').trim();
+          if (!/^https?:\/\//.test(url)) { msg = 'اكتب لينك كامل يبدأ بـ http'; break; }
+          cfg.sources = cfg.sources || [];
+          if (cfg.sources.some((x) => x.url === url)) { msg = 'المصدر ده موجود بالفعل'; break; }
+          cfg.sources.push({ name: name || 'مصدر', url, addedAt: Date.now() });
+          msg = 'اتضاف المصدر: ' + (name || url);
+          break;
+        }
+        case 'del_source': {
+          cfg.sources = (cfg.sources || []).filter((x) => x.url !== v);
+          msg = 'اتشال المصدر';
+          break;
+        }
+        case 'save_design': {
+          const d = cfg.design || {};
+          const num = (x, min, max, dflt) => { const n = Number(x); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt; };
+          d.scale = num(form.scale, 80, 140, 100);
+          d.radius = num(form.radius, 0, 28, 16);
+          d.density = ['compact', 'normal', 'wide'].includes(String(form.density)) ? String(form.density) : 'normal';
+          d.accent = /^#[0-9a-fA-F]{6}$/.test(String(form.accent || '')) ? String(form.accent) : '#e11d2e';
+          d.accent2 = /^#[0-9a-fA-F]{6}$/.test(String(form.accent2 || '')) ? String(form.accent2) : '#f97316';
+          cfg.design = d;
+          msg = 'التصميم اتحدث';
+          break;
+        }
         case 'hide_item':
           if (v && !cfg.hiddenItems.includes(v)) cfg.hiddenItems.push(v);
           msg = 'العنصر اتخفي';
