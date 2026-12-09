@@ -202,7 +202,7 @@ function matchesSection(fx) {
 
   if (!matches.length) {
     return `<section id="sec-matches" data-day="${esc(day.date)}">
-      <div class="mtop"><h2 id="matches"><span class="cal">📅</span> مباريات اليوم</h2></div>
+      <div class="mtop"><h2 id="matches"><svg class="calico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg> مباريات اليوم</h2></div>
       <p class="sub"><b class="tz">كل التوقيتات بتوقيت القاهرة</b></p>
       ${strip}${filter}
       <p class="mempty">مفيش مباريات في الدوري المصري والدوريات الكبيرة في اليوم ده.</p>
@@ -216,9 +216,9 @@ function matchesSection(fx) {
     </div>`).join('');
 
   return `<section id="sec-matches" data-day="${esc(day.date)}">
-    <div class="mtop"><h2 id="matches"><span class="cal">📅</span> مباريات اليوم</h2>
+    <div class="mtop"><h2 id="matches"><svg class="calico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg> مباريات اليوم</h2>
       <span class="mdaylabel">${esc(day.label || '')} · ${esc(day.dateLabel || '')}</span></div>
-    <p class="sub"><b class="tz">كل التوقيتات بتوقيت القاهرة</b> · لينك المشاهدة لصفحة البطولة الرسمية على beIN</p>
+    <p class="sub"><b class="tz">كل التوقيتات بتوقيت القاهرة</b> · المشاهدة على صفحة beIN الرسمية</p>
     ${strip}${filter}
     <div class="mcards">${cards}</div>
   </section>`;
@@ -321,7 +321,7 @@ footer b{color:#0a0d12;font-weight:800}
 .mtop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .mtop h2{margin:30px 0 6px}
 .mtop h2::before{display:none}
-.cal{font-size:16px}
+.calico{vertical-align:-3px;color:var(--hot)}
 .mdaylabel{font-size:12.5px;color:var(--dim)}
 .mstrip{display:flex;align-items:center;gap:6px;margin:10px 0 8px}
 .dchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
