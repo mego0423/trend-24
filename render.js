@@ -120,8 +120,9 @@ function trendCard(it, big) {
   }
   return `<a class="scard" href="${esc(it.url)}" target="_blank" rel="noopener">
     ${img || '<div class="noimg sm"></div>'}
-    <div><h4>${esc(it.title)}</h4>
-      <div class="lmeta"><span class="rankmini">#${it.rank}</span><span class="heat">${esc(it.trafficLabel || '')}</span></div></div>
+    <div class="sbody"><h4>${esc(it.title)}</h4>
+      <div class="lmeta"><span class="rankmini">#${it.rank}</span><span class="heat">${esc(it.trafficLabel || '')}</span>
+        <span class="wa sm" role="button" tabindex="0" data-share="${esc(shareUrl(it.title))}">شير</span></div></div>
   </a>`;
 }
 
@@ -130,6 +131,7 @@ function trendRow(it) {
     <span class="n">${it.rank}</span>
     <a class="t" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>
     <span class="m">${esc(it.trafficLabel || '')}</span>
+    <span class="wa sm" role="button" tabindex="0" data-share="${esc(shareUrl(it.title))}">شير</span>
   </li>`;
 }
 
@@ -299,7 +301,9 @@ img{max-width:100%}
 .relsrc{color:var(--hot);font-weight:700}
 .lmeta{display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--dim);flex-wrap:wrap}
 .heat{font-weight:700;color:var(--hot)}
-.wa{border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700}
+.wa{border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;cursor:pointer;color:var(--dim);white-space:nowrap}
+.wa:hover{border-color:var(--hot);color:var(--hot)}
+.wa.sm{font-size:10.5px;padding:0 7px;flex:0 0 auto}
 .rankchip{position:absolute;inset-inline-start:10px;top:10px;background:var(--hot);color:#fff;font-weight:800;font-size:12px;border-radius:8px;padding:2px 9px}
 .noimg{height:240px;background:linear-gradient(135deg,#eef1f5,#f7f8fa)}
 .scards{display:grid;grid-template-columns:1fr;grid-auto-rows:1fr;gap:12px}
@@ -307,6 +311,7 @@ img{max-width:100%}
 .scard{display:flex;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--card);min-width:0;align-items:stretch}
 .scard img{width:96px;height:100%;min-height:66px;object-fit:cover;border-radius:9px;flex:0 0 auto;background:var(--bg2)}
 .noimg.sm{width:96px;min-height:66px;border-radius:9px;flex:0 0 auto;background:linear-gradient(135deg,#eef1f5,#f7f8fa)}
+.sbody{min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center;gap:3px}
 .scard h4{margin:0 0 4px;font-size:13.5px;line-height:1.45;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rankmini{color:var(--hot);font-weight:800}
 

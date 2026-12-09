@@ -163,18 +163,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (path === '/sitemap.xml') {
-      const fixtures = require('./fixtures');
       const base = process.env.SITE_URL || 'https://trend-24.onrender.com';
-      const today = new Date().toISOString().slice(0, 10);
-      const urls = [{ loc: base + '/', lastmod: today, cf: 'daily', pr: '1.0' }];
-      for (let i = 0; i < 7; i++) {
-        urls.push({ loc: base + '/matches?d=' + fixtures.cairoDate(i), lastmod: today, cf: 'daily', pr: '0.6' });
-      }
       const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-        urls.map((u) => '  <url><loc>' + u.loc + '</loc><lastmod>' + u.lastmod +
-          '</lastmod><changefreq>' + u.cf + '</changefreq><priority>' + u.pr + '</priority></url>').join('\n') +
-        '\n</urlset>\n';
-      return send(res, 200, xml, 'application/xml', req, { 'cache-control': 'public, max-age=1800' });
+        '  <url><loc>' + base + '/</loc><lastmod>' + new Date().toISOString().slice(0, 10) +
+        '</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>\n</urlset>\n';
+      return send(res, 200, xml, 'application/xml', req, { 'cache-control': 'public, max-age=600' });
     }
 
     if (path === '/robots.txt') {
