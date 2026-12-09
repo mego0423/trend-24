@@ -8,7 +8,7 @@ const FILE = path.join(DIR, 'config.json');
 const PW_FILE = path.join(DIR, 'ADMIN-PASSWORD.txt');
 
 const DEFAULTS = {
-  sections: { egypt: true, arab: true, news: true, games: true, wiki: true, world: true },
+  sections: { egypt: true, matches: true, arab: true, news: true, games: true, wiki: true, world: true },
   hiddenItems: [],
   blockedWords: [],
   blockedSources: [],

@@ -1,5 +1,6 @@
 'use strict';
 const { parseFeed, blocks, tag, attr } = require('./parse');
+const fixtures = require('./fixtures');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36';
 
@@ -236,7 +237,7 @@ async function collect() {
     }
   };
 
-  const [egypt, arabLists, worldLists, newsLists, worldNewsLists, wiki, steam, gameNewsLists] = await Promise.all([
+  const [egypt, arabLists, worldLists, newsLists, worldNewsLists, wiki, steam, gameNewsLists, fx] = await Promise.all([
     timed('ترند جوجل مصر', () => googleTrends('EG', 'مصر'), []),
     Promise.all(ARAB.map((c) => timed('ترند ' + c.name, () => googleTrends(c.code, c.name), []).then((t) => ({ code: c.code, name: c.name, trends: t })))),
     Promise.all(WORLD.map((c) => timed('ترند ' + c.name, () => googleTrends(c.code, c.name), []).then((t) => ({ code: c.code, name: c.name, trends: t })))),
@@ -245,6 +246,7 @@ async function collect() {
     timed('ويكيبيديا', wikiTop, []),
     timed('ستيم', steamTop, []),
     Promise.all(GAME_SOURCES.map((s) => timed('ألعاب ' + s.name, () => newsFrom(s), []))),
+    timed('مباريات', () => fixtures.load(), { days: [], count: 0 }),
   ]);
 
   const news = newsLists.flat()
@@ -274,6 +276,7 @@ async function collect() {
     worldNews: worldNewsLists.flat().sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0)).slice(0, 8),
     wiki: wikiWithImages,
     games: { top: steam, news: gameNews.slice(0, 18) },
+    fixtures: fx,
     health,
   };
 }

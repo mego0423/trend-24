@@ -202,7 +202,7 @@ const server = http.createServer(async (req, res) => {
           msg = 'العنصر رجع';
           break;
         case 'save_sections':
-          for (const k of ['egypt', 'arab', 'news', 'games', 'wiki', 'world']) cfg.sections[k] = form['sec_' + k] === 'on';
+          for (const k of ['egypt', 'matches', 'arab', 'news', 'games', 'wiki', 'world']) cfg.sections[k] = form['sec_' + k] === 'on';
           msg = 'الأقسام اتحدثت';
           break;
         case 'set_password': {

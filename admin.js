@@ -66,7 +66,7 @@ function itemRow(kind, title, action, csrf, btn, cls) {
 
 function dashboard(data, cfg, csrf, flash, error) {
   const S = cfg.sections;
-  const secNames = { egypt: 'ترند مصر (المقدمة)', arab: 'الخليج والعالم العربي', news: 'أخبار العرب', games: 'الألعاب', wiki: 'الأكثر قراءة على ويكيبيديا', world: 'ترند الأجانب' };
+  const secNames = { egypt: 'ترند مصر (المقدمة)', matches: 'مباريات اليوم', arab: 'الخليج والعالم العربي', news: 'أخبار العرب', games: 'الألعاب', wiki: 'الأكثر قراءة على ويكيبيديا', world: 'ترند الأجانب' };
 
   const labels = new Set();
   (data.egypt || []).forEach((t) => labels.add('ترند ' + t.countryName));
@@ -82,8 +82,11 @@ function dashboard(data, cfg, csrf, flash, error) {
   const hidden = cfg.hiddenItems || [];
   const blockedSrc = new Set(cfg.blockedSources || []);
 
-  const list = (title, items, kind, open) => items.length ? `<details${open ? ' open' : ''}><summary>${title} (${items.length})</summary>
-    ${items.slice(0, 60).map((t) => itemRow(kind, t, 'hide_item', csrf, 'إخفاء', 'danger')).join('')}</details>` : '';
+  const list = (title, items, kind, open) => {
+    const shown = items.filter((t) => !hidden.includes(itemKey(kind, t)));
+    return shown.length ? `<details${open ? ' open' : ''}><summary>${title} (${shown.length})</summary>
+    ${shown.slice(0, 60).map((t) => itemRow(kind, t, 'hide_item', csrf, 'إخفاء', 'danger')).join('')}</details>` : '';
+  };
 
   return shell('الإدارة', `
   ${flash ? `<div class="flash">${esc(flash)}</div>` : ''}

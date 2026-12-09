@@ -31,7 +31,7 @@ function clock(ts) {
 
 function prepare(data, cfg) {
   cfg = cfg || {};
-  const sec = Object.assign({ egypt: true, arab: true, news: true, games: true, wiki: true, world: true }, cfg.sections || {});
+  const sec = Object.assign({ egypt: true, matches: true, arab: true, news: true, games: true, wiki: true, world: true }, cfg.sections || {});
   const hidden = new Set(cfg.hiddenItems || []);
   const blockedSrc = new Set(cfg.blockedSources || []);
   const words = cfg.blockedWords || [];
@@ -63,6 +63,7 @@ function prepare(data, cfg) {
   return {
     updatedAt: data.updatedAt, sections: sec,
     egypt, arab, world, news, worldNews, wiki, gamesTop, gameNews, health: data.health || [],
+    fixtures: (data.fixtures && Array.isArray(data.fixtures.days)) ? data.fixtures : { days: [] },
   };
 }
 
@@ -134,6 +135,43 @@ function newsItem(n) {
     ${newsHook(n) ? `<p class="nhook">${esc(newsHook(n))}</p>` : ''}
     <span class="nmeta"><span class="badge">${esc(n.source)}</span>${n.publishedAt ? '<span class="tm">' + ago(n.publishedAt) + '</span>' : ''}</span>
   </li>`;
+}
+
+function matchRow(m) {
+  const score = m.score && m.score.h != null && m.score.a != null ? m.score.h + ' - ' + m.score.a : '';
+  const state = m.status === 'live'
+    ? '<span class="mstate live">مباشر</span>'
+    : m.status === 'ended'
+      ? '<span class="mstate">خلصت</span>'
+      : '<span class="mstate">' + esc(m.statusText || 'لم تبدأ') + '</span>';
+  const watch = m.watch
+    ? `<a class="mwatch" href="${esc(encodeURI(m.watch))}" target="_blank" rel="noopener">شوف على beIN</a>`
+    : '';
+  return `<li class="mrow">
+    <span class="mtime">${esc(m.kickoff)}</span>
+    <span class="mmid">
+      <span class="mteams">${esc(m.home)} <em>×</em> ${esc(m.away)}</span>
+      <span class="mcomp">${esc(m.comp)}</span>
+    </span>
+    <span class="mend">${score ? '<span class="mscore">' + esc(score) + '</span>' : ''}${state}${watch}</span>
+  </li>`;
+}
+
+function matchesSection(fx) {
+  const days = (fx.days || []).filter((d) => d.matches && d.matches.length);
+  if (!days.length) {
+    return `<section id="sec-matches"><h2 id="matches">مباريات اليوم</h2>
+    <p class="mempty">مفيش مباريات في الدوري المصري والدوريات الكبيرة النهاردة ولا بكرة.</p></section>`;
+  }
+  return `<section id="sec-matches">
+  <h2 id="matches">مباريات اليوم</h2>
+  <p class="sub">الدوري المصري وأهم الدوريات الأوروبية — كل التوقيتات بتوقيت القاهرة. لينك المشاهدة بيوصّل لصفحة البطولة الرسمية على beIN، وبنحطه بس لما يكون الناقل معروف.</p>
+  <div class="mdays">${days.map((d) => `
+    <div class="mday">
+      <div class="mhead"><b>${esc(d.label)}</b><span>${esc(d.dateLabel || '')}</span></div>
+      <ul class="mlist">${d.matches.map(matchRow).join('')}</ul>
+    </div>`).join('')}</div>
+</section>`;
 }
 
 const CSS = `
@@ -229,6 +267,29 @@ footer b{color:#0a0d12;font-weight:800}
 .health{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .health span{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:#fff}
 .health .bad{color:#b42318;border-color:#fecdca;background:#fff1f0}
+
+.mdays{display:grid;gap:14px}
+.mday{border:1px solid var(--line);border-radius:var(--radius);background:var(--card);overflow:hidden}
+.mhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:11px 14px;background:var(--bg2);border-bottom:1px solid var(--line);font-size:14px}
+.mhead b{font-size:15px}
+.mhead span{color:var(--dim);font-size:13px}
+.mlist{list-style:none;margin:0;padding:0}
+.mrow{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;padding:11px 14px;border-top:1px solid var(--line)}
+.mrow:first-child{border-top:0}
+.mtime{font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}
+.mmid{display:flex;flex-direction:column;gap:3px;min-width:0}
+.mteams{font-size:15px;font-weight:600;line-height:1.35}
+.mteams em{color:var(--dim);font-style:normal;font-weight:400;padding:0 3px}
+.mcomp{font-size:12px;color:var(--dim)}
+.mend{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.mscore{font-weight:800;font-variant-numeric:tabular-nums;background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:2px 8px;font-size:14px}
+.mstate{font-size:12px;color:var(--dim)}
+.mstate.live{color:#fff;background:var(--hot);border-radius:999px;padding:2px 8px;font-weight:700}
+.mwatch{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;color:var(--hot);text-decoration:none;font-weight:700;white-space:nowrap}
+.mwatch:hover{background:#fff5f5}
+.mempty{border:1px dashed var(--line);border-radius:var(--radius);padding:16px;color:var(--dim);background:var(--card)}
+@media(max-width:520px){.mrow{grid-template-columns:48px 1fr auto;gap:8px;padding:10px 11px}.mteams{font-size:14px}.mwatch{font-size:11px;padding:2px 7px}}
+
 `;
 
 function renderPage(data, cfg) {
@@ -240,6 +301,7 @@ function renderPage(data, cfg) {
   const s = d.sections;
   const navLinks = [
     s.egypt ? '<a href="#egypt">ترند مصر</a>' : '',
+    s.matches ? '<a href="#matches">مباريات اليوم</a>' : '',
     s.arab ? '<a href="#arab">الخليج والعالم العربي</a>' : '',
     s.news ? '<a href="#news">أخبار العرب</a>' : '',
     s.games ? '<a href="#games">الألعاب</a>' : '',
@@ -290,6 +352,8 @@ ${navLinks ? `<div class="wrap"><nav class="nav">${navLinks}</nav></div>` : ''}
   <p class="sub">أكتر الكلمات بحثًا على جوجل في مصر آخر ٢٤ ساعة — ${cfg && cfg.live ? 'الصفحة بتجيب الترند الجديد أول ما تفتحها.' : 'الموقع بيجمع لوحده وبيتحدث كل ١٠ دقايق.'}</p>
   <div class="grid">${top.map((t, i) => trendCard(t, i === 0)).join('')}</div>
 ${rest.length ? `  <h2>باقي ترند مصر</h2><ul class="list">${rest.map(trendRow).join('')}</ul>` : ''}` : ''}</section>
+
+${s.matches ? matchesSection(d.fixtures) : ''}
 
 <section id="sec-arab">${s.arab && d.arab.length ? `  <h2 id="arab">ترند الخليج والعالم العربي</h2>
   <div class="chips" id="chips">
