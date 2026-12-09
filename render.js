@@ -240,7 +240,7 @@ const CSS = `
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--txt);font-family:"Segoe UI",Tahoma,"Noto Sans Arabic","Helvetica Neue",system-ui,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-h1,h2,h3,h4,.brand-ar,.sec-t{font-family:"Tajawal","Segoe UI",Tahoma,"Noto Sans Arabic",sans-serif}
+h1,h2,h3,h4,.sec-t{font-family:"Tajawal","Segoe UI",Tahoma,"Noto Sans Arabic",sans-serif}
 a{color:inherit;text-decoration:none}
 img{max-width:100%}
 .wrap{max-width:1120px;margin:0 auto;padding:0 14px}
@@ -256,11 +256,12 @@ img{max-width:100%}
 
 /* ---- brand ---- */
 .brandbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 12px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px}
-.brand svg{width:32px;height:32px;fill:url(#g1)}
-.brand-txt{display:flex;flex-direction:column;line-height:1.15}
-.brand-ar{font-size:29px;font-weight:800;letter-spacing:-.6px}
-.brand-en{font-size:10.5px;font-weight:700;color:var(--dim);letter-spacing:2.4px;text-transform:uppercase}
+.brand{display:flex;align-items:center;gap:11px}
+.brand-logo{display:block;color:#12161c}
+.brand-logo svg{display:block;height:42px;width:auto}
+.brand-txt{display:flex;flex-direction:column;gap:2px;line-height:1.15;border-inline-start:1px solid var(--line);padding-inline-start:11px}
+.brand-en{font-size:11px;font-weight:800;color:var(--txt);letter-spacing:3.2px}
+.brand-sub{font-size:10.5px;color:var(--dim);font-weight:600}
 .brand-tag{font-size:12.5px;color:var(--dim);max-width:420px}
 .live{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);white-space:nowrap}
 .dot{width:7px;height:7px;border-radius:50%;background:#0f9d58;display:inline-block}
@@ -454,11 +455,11 @@ function renderPage(data, cfg) {
   const navItems = [
     ['#egypt', 'ترند مصر', s.egypt],
     ['#matches', 'مباريات اليوم', s.matches],
-    ['#arab', 'الخليج والعربي', s.arab],
     ['#news', 'أخبار', s.news],
     ['#games', 'الألعاب', s.games],
     ['#wiki', 'الأكثر قراءة', s.wiki],
     ['#world', 'ترند الأجانب', s.world],
+    ['#arab', 'الخليج العربي', s.arab],
   ].filter((x) => x[2]);
 
   const ticker = d.news.slice(0, 6).map((n) => n.title);
@@ -508,9 +509,9 @@ function renderPage(data, cfg) {
 </div></div>
 
 <header class="brandbar wrap">
-  <a class="brand" href="/">
-    <svg viewBox="0 0 24 24"><path d="M12 2c1.6 4.2-1.2 5.6-1.2 8.2 0 1.4 1 2.3 2.1 2.3 1.6 0 2.4-1.5 2.2-3 2 1.6 3.4 3.7 3.4 6.1A6.5 6.5 0 0 1 12 22a6.5 6.5 0 0 1-6.5-6.4c0-4.6 4.9-6.7 6.5-13.6z"/></svg>
-    <span class="brand-txt"><span class="brand-ar">ترند ٢٤</span><span class="brand-en">Trend 24</span></span>
+  <a class="brand" href="/" aria-label="ترند ٢٤ — Trend 24">
+    <span class="brand-logo"><svg class="logo-svg" viewBox="0 0 216.22 90.91" role="img" aria-label="ترند ٢٤"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e11d2e"/><stop offset="1" stop-color="#ff7a33"/></linearGradient></defs><rect x="2" y="14.91" width="68" height="68" rx="20" fill="url(#lg)"/><g transform="translate(13.09,63.91)"><path fill="#fff" d="M5.36 0.0Q4.36 0.0 3.7 -0.44Q3.04 -0.88 2.7199999999999998 -1.54Q2.4 -2.2 2.4 -2.84Q2.4 -3.84 2.9 -4.76Q3.4 -5.68 3.92 -6.2L8.36 -10.68L4.84 -13.44Q4.32 -13.84 3.74 -14.66Q3.16 -15.48 3.16 -16.64Q3.16 -17.68 3.66 -18.4Q4.16 -19.12 5.0 -19.76L11.96 -24.88L14.36 -21.68L5.92 -15.48L6.0 -17.72L13.96 -11.0L6.08 -2.68L5.5200000000000005 -4.0H17.6V0.0Z M24.4 0.0V-16.4Q24.4 -18.88 25.1 -20.38Q25.8 -21.88 26.96 -22.66Q28.12 -23.44 29.58 -23.72Q31.04 -24.0 32.599999999999994 -24.0Q34.16 -24.0 35.6 -24.0V-20.0H32.4Q31.28 -20.0 30.380000000000003 -19.72Q29.48 -19.44 28.939999999999998 -18.68Q28.4 -17.92 28.4 -16.4V0.0Z"/></g><g transform="translate(81.0,64.23)"><path fill="currentColor" d="M51.7 -9.3Q51.7 -4.5 51.1 -2.25Q50.5 0.0 49.0 0.0Q45.1 0.0 41.05 -1.9500000000000002Q37.0 -3.9000000000000004 33.5 -7.800000000000001Q32.300000000000004 -5.9 29.8 -2.3000000000000003Q27.200000000000003 -1.1 22.950000000000003 -0.30000000000000004Q18.7 0.5 13.8 0.5Q7.7 0.5 3.0 -0.8Q3.4000000000000004 -10.0 6.300000000000001 -18.6Q11.5 -18.1 15.200000000000001 -18.1Q21.1 -18.1 26.200000000000003 -19.200000000000003Q20.8 -28.8 14.200000000000001 -37.300000000000004L28.0 -49.0Q31.6 -43.900000000000006 33.85 -39.300000000000004Q36.1 -34.7 39.1 -27.5Q40.7 -23.8 41.900000000000006 -22.0Q43.1 -20.200000000000003 44.7 -19.400000000000002Q46.300000000000004 -18.6 49.0 -18.6Q50.6 -18.6 51.150000000000006 -16.3Q51.7 -14.0 51.7 -9.3Z M73.2 -21.1Q73.2 -15.700000000000001 72.15 -10.9Q71.1 -6.1000000000000005 69.1 -2.9000000000000004Q60.0 0.0 49.0 0.0Q47.5 0.0 46.9 -2.25Q46.3 -4.5 46.3 -9.3Q46.3 -14.0 46.849999999999994 -16.3Q47.4 -18.6 49.0 -18.6Q55.3 -18.6 58.7 -19.5Q57.7 -23.700000000000003 55.3 -30.5L71.4 -34.2Q73.2 -28.5 73.2 -21.1ZM51.0 -46.50000000000001Q51.3 -47.800000000000004 52.55 -50.050000000000004Q53.8 -52.300000000000004 55.4 -54.150000000000006Q57.0 -56.00000000000001 58.2 -56.2Q59.3 -56.400000000000006 61.55 -55.2Q63.8 -54.00000000000001 65.75 -52.25000000000001Q67.7 -50.50000000000001 67.9 -49.50000000000001Q68.3 -48.00000000000001 65.65 -44.25000000000001Q63.0 -40.50000000000001 61.2 -39.300000000000004Q59.1 -40.10000000000001 55.7 -42.45Q52.3 -44.800000000000004 51.0 -46.50000000000001Z M105.4 -9.3Q105.4 -4.5 104.80000000000001 -2.25Q104.2 0.0 102.7 0.0Q100.0 0.0 95.30000000000001 -0.8Q93.4 4.4 89.9 12.100000000000001Q87.60000000000001 17.1 85.45000000000002 21.05Q83.30000000000001 25.0 82.80000000000001 25.6Q79.10000000000001 24.3 74.0 20.700000000000003Q69.8 17.8 67.7 15.4Q73.7 7.2 78.2 -0.7000000000000001Q83.2 -9.600000000000001 86.4 -19.5L87.30000000000001 -20.1Q91.5 -19.200000000000003 95.95 -18.900000000000002Q100.4 -18.6 102.7 -18.6Q104.30000000000001 -18.6 104.85000000000001 -16.3Q105.4 -14.0 105.4 -9.3Z M133.1 -21.200000000000003Q133.1 -15.9 132.0 -11.0Q130.9 -6.1000000000000005 128.9 -2.9000000000000004Q124.7 -1.7000000000000002 117.80000000000001 -0.8500000000000001Q110.9 0.0 102.7 0.0Q101.2 0.0 100.6 -2.25Q100.0 -4.5 100.0 -9.3Q100.0 -14.0 100.55000000000001 -16.3Q101.10000000000001 -18.6 102.7 -18.6Q113.4 -18.6 118.5 -19.8Q117.7 -23.200000000000003 116.55000000000001 -26.5Q115.4 -29.8 115.2 -30.5L131.2 -34.2Q133.1 -28.200000000000003 133.1 -21.200000000000003ZM126.9 -39.300000000000004Q125.0 -40.1 122.1 -42.05Q119.2 -44.0 117.8 -45.6Q116.8 -43.800000000000004 115.2 -41.900000000000006Q113.60000000000001 -40.0 112.60000000000001 -39.300000000000004Q110.60000000000001 -40.2 107.5 -42.35Q104.4 -44.5 103.1 -46.0Q103.7 -48.1 106.1 -51.6Q108.5 -55.1 110.10000000000001 -55.1Q111.7 -55.1 114.9 -52.85Q118.10000000000001 -50.6 118.8 -49.1Q120.2 -51.6 121.7 -53.35Q123.2 -55.1 124.4 -55.1Q126.0 -55.1 129.45 -52.650000000000006Q132.9 -50.2 133.2 -48.800000000000004Q133.4 -47.300000000000004 131.0 -43.900000000000006Q128.6 -40.5 126.9 -39.300000000000004Z"/></g></svg></span>
+    <span class="brand-txt"><span class="brand-en">TREND 24</span></span>
   </a>
   <span class="brand-tag">ترند مصر، والخليج والعالم العربي، ونتايج مباريات اليوم، وأول ٢٠ لعبة على ستيم — بيتحدث لوحده طول اليوم.</span>
   <span class="live"><span class="dot"></span>آخر تحديث ${esc(updated)}</span>
@@ -537,7 +538,7 @@ function renderPage(data, cfg) {
   ${s.matches ? matchesSection(d.fixtures) : ''}
 
   ${s.arab && d.arab.length ? `<section class="sec" id="sec-arab">
-    <h2 class="sec-t" id="arab">ترند الخليج والعالم العربي <em>${d.arab.length} دولة</em></h2>
+    <h2 class="sec-t" id="arab">ترند الخليج العربي <em>${d.arab.length} دولة</em></h2>
     <div class="chips" id="chips">
       ${d.arab.map((c, i) => `<button class="chip${i === 0 ? ' on' : ''}" data-code="${c.code}">${esc(c.name)}</button>`).join('')}
       <button class="chip" data-code="all">كل الدول</button>
