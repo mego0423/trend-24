@@ -234,7 +234,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-store.ensurePassword();
+store.hydrate().then(() => store.ensurePassword());
 server.listen(PORT, () => {
   console.log('trend-24 on http://localhost:' + PORT + ' (refresh every ' + REFRESH_MIN + ' min)');
 });

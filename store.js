@@ -20,6 +20,67 @@ const DEFAULTS = {
 
 let cfg = null;
 
+// ---------- حفظ الإعدادات على GitHub (عشان تفضل بعد أي restart) ----------
+const GH = {
+  repo: process.env.STATE_REPO || '',
+  token: process.env.STATE_TOKEN || '',
+  branch: process.env.STATE_BRANCH || 'main',
+  path: process.env.STATE_PATH || 'config.json',
+};
+let ghSha = null;
+let pushTimer = null;
+const ghReady = () => !!(GH.repo && GH.token);
+
+async function ghGet() {
+  const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + GH.path + '?ref=' + GH.branch, {
+    headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24' },
+  });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('github get ' + r.status);
+  const j = await r.json();
+  ghSha = j.sha;
+  return Buffer.from(String(j.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
+}
+
+async function ghPut(json) {
+  const body = { message: 'config ' + new Date().toISOString(), content: Buffer.from(json).toString('base64'), branch: GH.branch };
+  if (ghSha) body.sha = ghSha;
+  const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + GH.path, {
+    method: 'PUT',
+    headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24', 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error('github put ' + r.status + ' ' + (await r.text()).slice(0, 120));
+  const j = await r.json();
+  if (j && j.content) ghSha = j.content.sha;
+}
+
+function schedulePush() {
+  if (!ghReady()) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => {
+    ghPut(JSON.stringify(cfg, null, 2)).catch((e) => console.error('[state] ' + e.message));
+  }, 700);
+}
+
+async function hydrate() {
+  if (!ghReady()) return false;
+  try {
+    const txt = await ghGet();
+    if (!txt) { await ghPut(JSON.stringify(load(), null, 2)); return true; }
+    const remote = JSON.parse(txt);
+    cfg = Object.assign({}, DEFAULTS, remote);
+    cfg.sections = Object.assign({}, DEFAULTS.sections, cfg.sections || {});
+    fs.mkdirSync(DIR, { recursive: true });
+    fs.writeFileSync(FILE, JSON.stringify(cfg, null, 2));
+    console.log('[state] اتقرأت الإعدادات من GitHub');
+    return true;
+  } catch (e) {
+    console.error('[state] ' + e.message);
+    return false;
+  }
+}
+
 function load() {
   if (cfg) return cfg;
   try {
@@ -38,6 +99,7 @@ function save() {
   const tmp = FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2));
   fs.renameSync(tmp, FILE);
+  schedulePush();
   return cfg;
 }
 
@@ -109,4 +171,4 @@ function validSession(token) {
 
 function csrf() { return sign('csrf').slice(0, 32); }
 
-module.exports = { load, save, ensurePassword, verify, setPassword, makeSession, validSession, csrf, DIR, FILE };
+module.exports = { load, save, ensurePassword, verify, setPassword, makeSession, validSession, csrf, hydrate, DIR, FILE };
