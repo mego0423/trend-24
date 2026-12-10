@@ -272,7 +272,7 @@ function visible(rec, cfg) {
   cfg = cfg || {};
   const hidden = new Set(cfg.hiddenItems || []);
   const blockedSrc = new Set(cfg.blockedSources || []);
-  const kind = rec.sec === 'games' ? 'gamenews' : rec.sec === 'worldnews' ? 'worldnews' : 'news';
+  const kind = rec.sec === 'games' ? 'gamenews' : rec.sec === 'worldnews' ? 'worldnews' : rec.sec === 'social' ? 'social' : 'news';
   if (hidden.has(kind + '|' + String(rec.t || '').trim())) return false;
   if (blockedSrc.has(rec.s)) return false;
   if (isExplicit(rec.t, cfg.blockedWords || [])) return false;
@@ -293,7 +293,7 @@ function enqueue(it, section) {
   if (have && have.x && (have.v || 0) >= PROMPT_VERSION) return;
   if (queued.has(id) || queue.length >= MAX_QUEUE) return;
   queued.add(id);
-  queue.push({ id, section, it: { title: it.title, summary: it.summary, source: it.source, url: it.url, image: it.image, publishedAt: it.publishedAt } });
+  queue.push({ id, section, it: { title: it.title, summary: it.summary, source: it.source, url: it.url, image: it.image, publishedAt: it.publishedAt, body: it.body } });
   stats.queued = queue.length;
 }
 
@@ -348,13 +348,22 @@ function decorate(data) {
       it.id = itemId(it.url);
       it.section = section;
       const rec = map.get(it.id);
-      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION) it.art = rec.x;
-      else enqueue(it, section);
+      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION) { it.art = rec.x; return; }
+      if (it.skipSummary) {
+        // مفيش مادة حقيقية عن الترند: بنكتب سطر ثابت أمين بدل ملخص مخترع
+        record({ id: it.id, title: it.title, url: it.url, source: it.source, image: it.image || '', publishedAt: it.publishedAt },
+          it.template || fallback(it), section);
+        const made = map.get(it.id);
+        if (made && made.x) it.art = made.x;
+        return;
+      }
+      enqueue(it, section);
     });
   };
   touch(data.news, 'news');
   touch(data.games && data.games.news, 'games');
   touch(data.worldNews, 'worldnews');
+  touch(data.social, 'social');
   pump().catch(() => {});
   return data;
 }

@@ -222,6 +222,68 @@ async function steamTop() {
   return out.slice(0, 20).map((g, i) => Object.assign({}, g, { rank: i + 1 }));
 }
 
+
+// ---------- ترند السوشيال: إكس (تويتر) في مصر ----------
+function decodeEnt(s) {
+  return String(s || '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch { return ''; } })
+    .replace(/&#(\d+);/g, (_, d) => { try { return String.fromCodePoint(parseInt(d, 10)); } catch { return ''; } })
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+
+function tweetCount(label) {
+  const m = String(label || '').replace(/,/g, '').match(/([\d.]+)\s*([KM]?)/i);
+  if (!m) return 0;
+  const n = parseFloat(m[1]);
+  const u = (m[2] || '').toUpperCase();
+  return Math.round(n * (u === 'K' ? 1000 : u === 'M' ? 1000000 : 1));
+}
+
+// ترندات إكس في مصر — المصدر مجاني وبيرجع أسماء الترندات بعدد التغريدات
+async function xTrendsEgypt() {
+  const html = await cached('xtrends:EG', 5 * 60 * 1000, () =>
+    fetchText('https://getdaytrends.com/egypt/', { timeout: 12000 }));
+  const out = [];
+  const seen = new Set();
+  const re = /<th scope="row" class="pos">(\d+)<\/th>\s*<td class="main">([\s\S]*?)<\/td>/g;
+  let m;
+  while ((m = re.exec(html)) && out.length < 12) {
+    const cell = m[2];
+    const a = cell.match(/<a[^>]*>([\s\S]*?)<\/a>/);
+    if (!a) continue;
+    const name = decodeEnt(a[1].replace(/<[^>]*>/g, ''));
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const vol = cell.match(/([\d.,]+\s*[KM]?)\s*tweets/i);
+    out.push({
+      rank: out.length + 1,
+      name,
+      tweets: vol ? tweetCount(vol[1]) : 0,
+      tweetsLabel: vol ? vol[1].replace(/\s+/g, '') : '',
+    });
+  }
+  return out;
+}
+
+// هيدلاينز عربية عن الترند نفسه (مادة للملخص، مش نسخ)
+async function trendContext(name) {
+  const q = String(name || '').replace(/^#/, '').trim();
+  if (!q) return [];
+  const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent('"' + q + '"') + '&hl=ar&gl=EG&ceid=EG:ar';
+  try {
+    const xml = await cached('trendnews:' + q, 45 * 60 * 1000, () => fetchText(url, { timeout: 8000 }));
+    const words = q.split(/\s+/).filter((w) => w.length > 2);
+    return parseFeed(xml)
+      .filter((n) => words.length && words.some((w) => n.title.includes(w)))
+      .slice(0, 3)
+      .map((n) => ({ title: n.title, url: n.link, source: n.source || 'خبر' }));
+  } catch (e) {
+    return [];
+  }
+}
+
 // ---------- main ----------
 async function collect() {
   const health = [];
@@ -278,6 +340,32 @@ async function collect() {
     .filter((n) => n.title && n.url)
     .sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
 
+  // ترند السوشيال: إكس في مصر + هيدلاينز عن كل ترند
+  const xList = await timed('ترند إكس مصر', xTrendsEgypt, []);
+  const xTop = xList.slice(0, 10);
+  const xCtx = await Promise.all(xTop.map((t) => trendContext(t.name)));
+  const social = xTop.map((t, i) => {
+    const news = xCtx[i] || [];
+    const q = t.name.replace(/^#/, '');
+    const label = t.tweetsLabel ? t.tweetsLabel + ' تغريدة' : '';
+    return {
+      rank: t.rank,
+      title: t.name,
+      url: 'https://x.com/search?q=' + encodeURIComponent(q) + '&src=trend_click&f=live',
+      source: 'إكس (تويتر)',
+      publishedAt: Date.now(),
+      image: '',
+      news,
+      tweets: t.tweets,
+      tweetsLabel: t.tweetsLabel,
+      summary: news.map((n) => n.title).join(' · '),
+      body: news.map((n) => n.title + ' — ' + n.source).join('. '),
+      skipSummary: news.length === 0,
+      template: 'ترند إكس في مصر النهاردة: ' + t.name + (label ? ' (' + label + ')' : '') +
+        '. الكلمة دي من أكتر اللي الناس بتتكلم عنها على إكس دلوقت، والتغريدات نفسها موجودة على اللينك اللي تحت.',
+    };
+  });
+
   return {
     updatedAt: Date.now(),
     egypt,
@@ -287,6 +375,7 @@ async function collect() {
     worldNews: worldNewsLists.flat().sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0)).slice(0, 8),
     wiki: wikiWithImages,
     games: { top: steam, news: gameNews.slice(0, 18) },
+    social,
     fixtures: fx,
     health,
   };

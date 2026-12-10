@@ -34,7 +34,7 @@ function clock(ts) {
 
 function prepare(data, cfg) {
   cfg = cfg || {};
-  const sec = Object.assign({ egypt: true, matches: true, arab: true, news: true, games: true, wiki: true, world: true }, cfg.sections || {});
+  const sec = Object.assign({ egypt: true, matches: true, arab: true, news: true, social: true, games: true, wiki: true, world: true }, cfg.sections || {});
   const hidden = new Set(cfg.hiddenItems || []);
   const blockedSrc = new Set(cfg.blockedSources || []);
   const words = cfg.blockedWords || [];
@@ -57,6 +57,7 @@ function prepare(data, cfg) {
     trends: rerank(c.trends.filter((it) => trendOk('world', it))),
   })).filter((c) => c.trends.length);
   const news = (data.news || []).filter((n) => allow('news', n.title, n.source));
+  const social = (data.social || []).filter((n) => allow('social', n.title, n.source));
   const worldNews = (data.worldNews || []).filter((n) => allow('worldnews', n.title, n.source));
   const wiki = (data.wiki || []).filter((w) => allow('wiki', w.title, 'ويكيبيديا العربية'));
   const gamesTop = ((data.games && data.games.top) || []).filter((g) => allow('game', g.title, 'ستيم'))
@@ -65,7 +66,7 @@ function prepare(data, cfg) {
 
   return {
     updatedAt: data.updatedAt, sections: sec,
-    egypt, arab, world, news, worldNews, wiki, gamesTop, gameNews, health: data.health || [],
+    egypt, arab, world, news, social, worldNews, wiki, gamesTop, gameNews, health: data.health || [],
     fixtures: (data.fixtures && Array.isArray(data.fixtures.days)) ? data.fixtures : { days: [] },
   };
 }
@@ -144,6 +145,18 @@ function newsItem(n) {
       <a class="nt" href="${n.id ? '/n/' + n.id : esc(n.url)}"${n.id ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
       ${newsHook(n) ? `<p class="nhook">${esc(newsHook(n))}</p>` : ''}
       <span class="nmeta"><span class="badge">${esc(n.source)}</span>${n.publishedAt ? '<span class="tm">' + ago(n.publishedAt) + '</span>' : ''}</span>
+    </div>
+  </li>`;
+}
+
+function socialItem(n) {
+  const hook = n.news && n.news[0] ? clip(n.news[0].title, 96) : '';
+  return `<li class="nrow">
+    <span class="thumb empty"></span>
+    <div class="nbody">
+      <a class="nt" href="${n.id ? '/n/' + n.id : esc(n.url)}"${n.id ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
+      ${hook ? `<p class="nhook">${esc(hook)}</p>` : ''}
+      <span class="nmeta"><span class="badge">إكس</span>${n.tweetsLabel ? '<span class="tm">' + esc(n.tweetsLabel) + ' تغريدة</span>' : ''}<a class="tm" href="${esc(n.url)}" target="_blank" rel="noopener">شوف على إكس</a></span>
     </div>
   </li>`;
 }
@@ -456,6 +469,7 @@ function renderPage(data, cfg) {
     ['#egypt', 'ترند مصر', s.egypt],
     ['#matches', 'مباريات اليوم', s.matches],
     ['#news', 'أخبار', s.news],
+    ['#social', 'ترند السوشيال', s.social],
     ['#games', 'الألعاب', s.games],
     ['#wiki', 'الأكثر قراءة', s.wiki],
     ['#world', 'ترند الأجانب', s.world],
@@ -533,6 +547,12 @@ function renderPage(data, cfg) {
       <div class="scards">${secondary.map((t) => trendCard(t, false)).join('')}</div>
     </div>
     ${rest.length ? `<ul class="list">${rest.map(trendRow).join('')}</ul>` : ''}
+  </section>` : ''}
+
+  ${s.social && d.social.length ? `<section class="sec" id="sec-social">
+    <h2 class="sec-t" id="social">ترند <span style="color:var(--hot)">السوشيال</span> في مصر <em>إكس</em></h2>
+    <p class="sub">الكلام اللي الناس بتتكلم عنه على إكس (تويتر) في مصر دلوقت — بيتحدث مع كل تحديث للصفحة.</p>
+    <ul class="list">${d.social.slice(0, 10).map(socialItem).join('')}</ul>
   </section>` : ''}
 
   ${s.matches ? matchesSection(d.fixtures) : ''}
@@ -816,7 +836,7 @@ function renderPrivacy(cfg) {
 }
 
 /* ---------- صفحة الخبر ---------- */
-const SECTION_LABEL = { news: 'أخبار', games: 'ألعاب', worldnews: 'العالم' };
+const SECTION_LABEL = { news: 'أخبار', games: 'ألعاب', worldnews: 'العالم', social: 'ترند السوشيال' };
 
 const ARTICLE_CSS = `
 .artpage{max-width:820px;margin:0 auto;padding:22px 16px 46px}

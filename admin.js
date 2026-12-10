@@ -75,13 +75,14 @@ function itemRow(kind, title, action, csrf, btn, cls) {
 
 function dashboard(data, cfg, csrf, flash, error) {
   const S = cfg.sections;
-  const secNames = { egypt: 'ترند مصر (المقدمة)', matches: 'مباريات اليوم', arab: 'الخليج والعالم العربي', news: 'أخبار العرب', games: 'الألعاب', wiki: 'الأكثر قراءة على ويكيبيديا', world: 'ترند الأجانب' };
+  const secNames = { egypt: 'ترند مصر (المقدمة)', matches: 'مباريات اليوم', arab: 'الخليج والعالم العربي', news: 'أخبار العرب', social: 'ترند السوشيال (إكس)', games: 'الألعاب', wiki: 'الأكثر قراءة على ويكيبيديا', world: 'ترند الأجانب' };
 
   const labels = new Set();
   (data.egypt || []).forEach((t) => labels.add('ترند ' + t.countryName));
   (data.arab || []).forEach((c) => labels.add('ترند ' + c.name));
   (data.world || []).forEach((c) => labels.add('ترند ' + c.name));
   (data.news || []).forEach((n) => labels.add(n.source));
+  (data.social || []).forEach((n) => labels.add(n.source));
   (data.worldNews || []).forEach((n) => labels.add(n.source));
   if ((data.wiki || []).length) labels.add('ويكيبيديا العربية');
   if (data.games && (data.games.top || []).length) labels.add('ستيم');
@@ -109,6 +110,7 @@ function dashboard(data, cfg, csrf, flash, error) {
         <span>ترند مصر ${(data.egypt || []).length}</span>
         <span>دول عربية ${(data.arab || []).length}</span>
         <span>أخبار ${(data.news || []).length}</span>
+        <span>سوشيال ${(data.social || []).length}</span>
         <span>ويكيبيديا ${(data.wiki || []).length}</span>
         <span>مخفي ${hidden.length}</span>
       </div></div>
