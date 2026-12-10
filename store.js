@@ -31,7 +31,10 @@ const GH = {
 };
 let ghSha = null;
 let pushTimer = null;
+let hydrated = false;      // مفيش رفع على GitHub قبل ما نقرأ النسخة المحفوظة
+let hydrateRetry = null;
 const ghReady = () => !!(GH.repo && GH.token);
+const durable = () => ({ configured: ghReady(), hydrated });
 
 async function ghGet() {
   const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + GH.path + '?ref=' + GH.branch, {
@@ -59,6 +62,7 @@ async function ghPut(json) {
 
 function schedulePush() {
   if (!ghReady()) return;
+  if (!hydrated) { console.warn('[state] مش هرفع على GitHub قبل ما أقرأ النسخة المحفوظة أول'); return; }
   clearTimeout(pushTimer);
   pushTimer = setTimeout(() => {
     ghPut(JSON.stringify(cfg, null, 2)).catch((e) => console.error('[state] ' + e.message));
@@ -66,7 +70,7 @@ function schedulePush() {
 }
 
 async function hydrate() {
-  if (!ghReady()) return false;
+  if (!ghReady()) { hydrated = true; return false; }
   try {
     const txt = await ghGet();
     if (!txt) { await ghPut(JSON.stringify(load(), null, 2)); return true; }
@@ -75,10 +79,13 @@ async function hydrate() {
     cfg.sections = Object.assign({}, DEFAULTS.sections, cfg.sections || {});
     fs.mkdirSync(DIR, { recursive: true });
     fs.writeFileSync(FILE, JSON.stringify(cfg, null, 2));
+    hydrated = true;
+    if (hydrateRetry) { clearInterval(hydrateRetry); hydrateRetry = null; }
     console.log('[state] اتقرأت الإعدادات من GitHub');
     return true;
   } catch (e) {
-    console.error('[state] ' + e.message);
+    console.error('[state] ' + e.message + ' — مش هرفع نسخة محلية على GitHub لحد ما القراءة تنجح');
+    if (!hydrateRetry) hydrateRetry = setInterval(() => { hydrate().catch(() => {}); }, 30000);
     return false;
   }
 }
@@ -174,4 +181,4 @@ function validSession(token) {
 
 function csrf() { return sign('csrf').slice(0, 32); }
 
-module.exports = { load, save, ensurePassword, verify, setPassword, makeSession, validSession, csrf, hydrate, DIR, FILE };
+module.exports = { load, save, ensurePassword, verify, setPassword, makeSession, validSession, csrf, hydrate, durable, DIR, FILE };

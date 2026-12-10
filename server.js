@@ -123,6 +123,7 @@ const server = http.createServer(async (req, res) => {
       const payload = {
         ok: true,
         ready: !!state.data,
+        state: store.durable(),
         updatedAt: state.data ? state.data.updatedAt : null,
         ageSeconds: state.at ? Math.round((Date.now() - state.at) / 1000) : null,
         error: state.error,
