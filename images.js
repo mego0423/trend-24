@@ -100,6 +100,57 @@ function fallbackArt(seed) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29');
 }
 
+// صورة من ويكيبيديا العربية لو الترند شخصية أو حدث معروف
+async function wikiThumb(q) {
+  const key = 'wiki:' + q;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < TTL) return hit.img;
+  let img = '';
+  try {
+    const api = 'https://ar.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&gsrsearch=' +
+      encodeURIComponent(q) + '&prop=pageimages&piprop=thumbnail&pithumbsize=480&pilicense=any';
+    const res = await fetch(api, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(6000) });
+    if (res.ok) {
+      const j = await res.json();
+      const pages = (j && j.query && j.query.pages) || {};
+      for (const k of Object.keys(pages)) {
+        const t = pages[k] && pages[k].thumbnail && pages[k].thumbnail.source;
+        if (t && /^https?:\/\//.test(t)) { img = t; break; }
+      }
+    }
+  } catch {
+    img = '';
+  }
+  cache.set(key, { at: Date.now(), img });
+  return img;
+}
+
+// صورة من يوتيوب لو المقال مش راضي يديني صورة (الصحف المصرية بترفض البوتات)
+async function ytThumb(q) {
+  const key = 'yt:' + q;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < TTL) return hit.img;
+  let img = '';
+  try {
+    const res = await fetch('https://www.youtube.com/results?search_query=' + encodeURIComponent(q) + '&sp=EgIQAQ%253D%253D', {
+      headers: { 'user-agent': UA, 'accept-language': 'ar,en;q=0.8' },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (res.ok) {
+      const html = await res.text();
+      const ids = [];
+      const re = /"videoId":"([\w-]{11})"/g;
+      let m;
+      while ((m = re.exec(html)) && ids.length < 4) if (ids.indexOf(m[1]) < 0) ids.push(m[1]);
+      if (ids.length) img = 'https://i.ytimg.com/vi/' + ids[0] + '/mqdefault.jpg';
+    }
+  } catch {
+    img = '';
+  }
+  cache.set(key, { at: Date.now(), img });
+  return img;
+}
+
 // بيملا الصور لصفوف الترند بالترتيب، وبيرجع عدد اللي لقى لهم صورة
 async function fill(items, opts) {
   const list = (items || []).filter((it) => it && !it.image);
@@ -121,10 +172,19 @@ async function fill(items, opts) {
         const img = await ogImage(target);
         if (img) { it.image = img; found++; break; }
       }
+      if (!it.image) {
+        const w = await wikiThumb(it.title);
+        if (w) { it.image = w; found++; }
+      }
+      if (!it.image) {
+        const q = (it.news && it.news[0] && it.news[0].title) || it.title;
+        const img = await ytThumb(q);
+        if (img) { it.image = img; found++; }
+      }
     }
   }
   await Promise.all(Array.from({ length: Math.min(conc, work.length) }, worker));
   return found;
 }
 
-module.exports = { ogImage, fallbackArt, fill, resolveGoogleNews, cache, gnews };
+module.exports = { ogImage, ytThumb, wikiThumb, fallbackArt, fill, resolveGoogleNews, cache, gnews };

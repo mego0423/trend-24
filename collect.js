@@ -460,10 +460,9 @@ async function collect() {
       arabLists.reduce((a, c) => a.concat(c.trends.slice(0, 3)), []),
       worldLists.reduce((a, c) => a.concat(c.trends.slice(0, 3)), []),
     );
-    const job = images.fill(rows, { limit: 44, concurrency: 8 });
-    const cap = new Promise((r) => setTimeout(() => r('timeout'), 12000));
-    const got = await Promise.race([job, cap]);
-    return { length: got === 'timeout' ? 0 : got };
+    const job = images.fill(rows, { limit: 44, concurrency: 8 }).then((n) => new Array(n).fill(1));
+    const cap = new Promise((r) => setTimeout(() => r([]), 14000));
+    return Promise.race([job, cap]);
   }, 0);
 
   return {
