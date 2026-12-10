@@ -4,7 +4,42 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const TTL = 12 * 60 * 60 * 1000;
 const cache = new Map(); // url -> { at, img }
 const gnews = new Map(); // google-news url -> { at, url }
+const rssCache = new Map(); // trend name -> { at, urls }
 const BAD = /(^https?:\/\/news\.google\.com)|(lh3\.googleusercontent\.com\/J6_coFbogxhRI9iM864NL)/i;
+
+// بحث جوجل نيوز باسم الترند نفسه: بيجيب مقالات عن الشخص أو الموضوع ده بالتحديد
+async function newsSearch(title, limit) {
+  const q = '"' + String(title || '').replace(/^#/, '').replace(/["“”]/g, ' ').trim() + '"';
+  const hit = rssCache.get(q);
+  if (hit && Date.now() - hit.at < TTL) return hit.urls;
+  let urls = [];
+  try {
+    const res = await fetch('https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=ar&gl=EG&ceid=EG:ar', {
+      headers: { 'user-agent': UA, 'accept-language': 'ar,en;q=0.8' },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (res.ok) {
+      const xml = await res.text();
+      const norm = (s) => String(s || '').replace(/[أإآ]/g, 'ا').replace(/^#/, '').replace(/\s+/g, ' ').trim();
+      const needle = norm(title);
+      const items = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
+      const all = [];
+      const matched = [];
+      for (const it of items) {
+        const l = (it.match(/<link>([^<]+)<\/link>/) || [])[1];
+        const t = (it.match(/<title>([^<]+)<\/title>/) || [])[1] || '';
+        if (!l || !/news\.google\.com\/rss\/articles/i.test(l)) continue;
+        all.push(l);
+        if (needle && norm(t).indexOf(needle) >= 0) matched.push(l);
+      }
+      urls = (matched.length ? matched : all).slice(0, Math.max(1, limit || 5));
+    }
+  } catch {
+    urls = [];
+  }
+  rssCache.set(q, { at: Date.now(), urls });
+  return urls;
+}
 
 // لينكات جوجل نيوز مش بترجع صورة الخبر، فبنفك اللينك الأول لصفحة الصحيفة نفسها
 async function resolveGoogleNews(url) {
@@ -173,6 +208,16 @@ async function fill(items, opts) {
         if (img) { it.image = img; found++; break; }
       }
       if (!it.image) {
+        const cands = await newsSearch(it.title, 5);
+        for (const u of cands) {
+          if (urls.indexOf(u) >= 0) continue;
+          const target = await resolveGoogleNews(u);
+          if (!target) continue;
+          const img = await ogImage(target);
+          if (img) { it.image = img; found++; break; }
+        }
+      }
+      if (!it.image) {
         const w = await wikiThumb(it.title);
         if (w) { it.image = w; found++; }
       }
@@ -187,4 +232,4 @@ async function fill(items, opts) {
   return found;
 }
 
-module.exports = { ogImage, ytThumb, wikiThumb, fallbackArt, fill, resolveGoogleNews, cache, gnews };
+module.exports = { ogImage, ytThumb, wikiThumb, newsSearch, fallbackArt, fill, resolveGoogleNews, cache, gnews, rssCache };
