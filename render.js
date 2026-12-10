@@ -152,7 +152,6 @@ function newsItem(n) {
 function socialItem(n) {
   const hook = n.news && n.news[0] ? clip(n.news[0].title, 96) : '';
   return `<li class="nrow">
-    <span class="thumb empty"></span>
     <div class="nbody">
       <a class="nt" href="${n.id ? '/n/' + n.id : esc(n.url)}"${n.id ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
       ${hook ? `<p class="nhook">${esc(hook)}</p>` : ''}
