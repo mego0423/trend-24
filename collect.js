@@ -288,24 +288,42 @@ async function trendContext(name) {
 
 // ---------- فيسبوك: أكتر بوستات صفحة ترند ٢٤ تفاعل ----------
 // بيقرا من Graph API الرسمي بصلاحية الصفحة (FB_PAGE_TOKEN). لو التوكن مش موجود، القسم بيختفي.
-async function fbTopPosts() {
-  const token = process.env.FB_PAGE_TOKEN;
-  if (!token) return [];
-  const fields = 'message,created_time,permalink_url,full_picture,shares,' +
-    'reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)';
-  const url = 'https://graph.facebook.com/me/posts?fields=' + encodeURIComponent(fields) +
-    '&limit=25&access_token=' + encodeURIComponent(token);
+async function fbGraph(path, token) {
+  const url = 'https://graph.facebook.com/' + path +
+    (path.indexOf('?') >= 0 ? '&' : '?') + 'access_token=' + encodeURIComponent(token);
   const res = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
   const txt = await res.text();
   let j = null;
   try { j = JSON.parse(txt); } catch (e) { j = null; }
   if (!res.ok || (j && j.error)) {
     const m = (j && j.error && (j.error.message || j.error.type)) || ('HTTP ' + res.status);
-    throw new Error('facebook: ' + String(m).slice(0, 90));
+    throw new Error(String(m).slice(0, 90));
   }
+  return j || {};
+}
+
+async function fbTopPosts() {
+  const token = process.env.FB_PAGE_TOKEN;
+  if (!token) return [];
+  // التوكن ممكن يكون بتاع يوزر: بنجيب منه توكن الصفحة الأول، ولو مش يوزر توكن بنكمّل بيه زي ما هو
+  let pageToken = token;
+  let pageName = '';
+  try {
+    const acc = await fbGraph('me/accounts?fields=id,name,access_token&limit=25', token);
+    const pages = (acc && acc.data) || [];
+    if (pages.length) {
+      const pick = pages.find((p) => /trend\s*[- ]?24|ترند\s*[- ]?٢٤|ترند\s*[- ]?24/i.test(String(p.name || ''))) || pages[0];
+      if (pick && pick.access_token) { pageToken = pick.access_token; pageName = String(pick.name || ''); }
+    }
+  } catch (e) {
+    pageName = 'page-token';
+  }
+  const fields = 'message,story,created_time,permalink_url,full_picture,shares,' +
+    'reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)';
+  const j = await fbGraph('me/posts?fields=' + encodeURIComponent(fields) + '&limit=25', pageToken);
   const raw = (j && j.data) || [];
   const posts = raw.map((p) => {
-    const message = String(p.message || p.story || p.name || '').replace(/\s+/g, ' ').trim();
+    const message = String(p.message || p.story || '').replace(/\s+/g, ' ').trim();
     const reactions = (p.reactions && p.reactions.summary && p.reactions.summary.total_count) || 0;
     const comments = (p.comments && p.comments.summary && p.comments.summary.total_count) || 0;
     const shares = (p.shares && p.shares.count) || 0;
@@ -321,7 +339,7 @@ async function fbTopPosts() {
     };
   }).filter((p) => p.message && p.url);
   posts.sort((a, b) => b.engagement - a.engagement);
-  console.log('[facebook] raw=' + raw.length + ' kept=' + posts.length +
+  console.log('[facebook] as=' + (pageName || 'page-token') + ' raw=' + raw.length + ' kept=' + posts.length +
     (raw[0] ? ' keys=' + Object.keys(raw[0]).join(',') : ' payload=' + JSON.stringify(j).slice(0, 220)));
   return posts.slice(0, 6);
 }
