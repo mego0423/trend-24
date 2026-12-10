@@ -20,6 +20,8 @@ const usingGemini = () => ENGINE === 'gemini' || (ENGINE === 'auto' && !!process
 const GAP_MS = Math.max(3000, Number(process.env.SUMMARY_GAP_MS || 0) || (usingGemini() ? 6000 : 46000));
 const MAX_QUEUE = Math.max(1, Number(process.env.SUMMARY_MAX_QUEUE || 60));
 const KEEP_DAYS = Math.max(1, Number(process.env.ARTICLE_KEEP_DAYS || 21));
+// رقم نسخة البرومبت: لو اتغير، الملخصات القديمة بتتكتب تاني بالنسخة الجديدة
+const PROMPT_VERSION = 2;
 
 const SYS = [
   'انت محرر أخبار مصري في موقع ترند ٢٤، وبتكتب لجمهور مصري على السوشيال ميديا.',
@@ -246,6 +248,7 @@ function record(it, text, section) {
     p: it.publishedAt || 0,
     sec: section || it.section || 'news',
     x: String(text || ''),
+    v: PROMPT_VERSION,
     at: Date.now(),
   };
   map.set(id, rec);
@@ -283,7 +286,8 @@ const stats = { done: 0, failed: 0, queued: 0 };
 
 function enqueue(it, section) {
   const id = it.id || itemId(it.url);
-  if (map.has(id) && map.get(id).x) return;
+  const have = map.get(id);
+  if (have && have.x && (have.v || 0) >= PROMPT_VERSION) return;
   if (queued.has(id) || queue.length >= MAX_QUEUE) return;
   queued.add(id);
   queue.push({ id, section, it: { title: it.title, summary: it.summary, source: it.source, url: it.url, image: it.image, publishedAt: it.publishedAt } });
@@ -341,7 +345,7 @@ function decorate(data) {
       it.id = itemId(it.url);
       it.section = section;
       const rec = map.get(it.id);
-      if (rec && rec.x) it.art = rec.x;
+      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION) it.art = rec.x;
       else enqueue(it, section);
     });
   };
@@ -353,6 +357,6 @@ function decorate(data) {
 }
 
 module.exports = {
-  itemId, decorate, get, recent, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,
+  PROMPT_VERSION, itemId, decorate, get, recent, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,
   engineName: () => (usingGemini() ? 'gemini' : 'pollinations'),
 };
