@@ -145,6 +145,42 @@ async function newsFrom(source) {
   }));
 }
 
+// ويكيبيديا بترفض الطلبات الكتير من نفس الـ IP (429)، فبنبعت UA واضح، طلب واحد في المرة، وبإعادة محاولة
+const UA_WIKI = 'Trend24Bot/1.0 (https://trend-24.onrender.com; contact: admin@trend-24.onrender.com)';
+let wikiChain = Promise.resolve();
+let wiki429 = 0;
+function wikiQueue(fn) {
+  const run = wikiChain.then(fn, fn);
+  wikiChain = run.then(() => new Promise((r) => setTimeout(r, 180)), () => new Promise((r) => setTimeout(r, 180)));
+  return run;
+}
+async function fetchWiki(url, timeout) {
+  return wikiQueue(async () => {
+    let lastErr = new Error('wiki failed');
+    for (let i = 0; i < 3; i++) {
+      try {
+        const res = await fetch(url, {
+          headers: { 'user-agent': UA_WIKI, 'accept-language': 'ar,en;q=0.8' },
+          signal: AbortSignal.timeout(timeout || 8000),
+        });
+        if (res.status === 429 || res.status === 503) {
+          wiki429++;
+          lastErr = new Error('HTTP ' + res.status);
+          await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+          continue;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        wiki429 = 0;
+        return await res.text();
+      } catch (e) {
+        lastErr = e;
+        await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+      }
+    }
+    throw lastErr;
+  });
+}
+
 // ---------- Wikipedia top read ----------
 function ymd(d) { return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0'); }
 
@@ -178,14 +214,43 @@ async function wikiTop() {
   return out;
 }
 
+// صورة المقال من ويكيبيديا: REST summary الأول، وبعدها Action API (pageimages)
+async function wikiThumbOne(title) {
+  const slug = encodeURIComponent(title.replace(/ /g, '_'));
+  let err1 = '';
+  try {
+    const j = JSON.parse(await fetchWiki('https://ar.wikipedia.org/api/rest_v1/page/summary/' + slug, 7000));
+    const thumb = (j.thumbnail && j.thumbnail.source) || '';
+    if (thumb) return { img: upsize(thumb), extract: (j.extract || '').slice(0, 140) };
+    const orig = (j.originalimage && j.originalimage.source) || '';
+    if (orig) {
+      const file = decodeURIComponent(String(orig).split('/').pop() || '').split('?')[0];
+      const small = file ? 'https://ar.wikipedia.org/wiki/Special:FilePath/' + encodeURIComponent(file) + '?width=220' : orig;
+      return { img: small, extract: (j.extract || '').slice(0, 140) };
+    }
+  } catch (e) { err1 = 'rest:' + (e && e.message ? e.message : e); }
+  try {
+    const j = JSON.parse(await fetchWiki('https://ar.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=200&titles=' + encodeURIComponent(title), 7000));
+    const pages = (j.query && j.query.pages) || [];
+    for (const pg of pages) {
+      if (pg && pg.thumbnail && pg.thumbnail.source) return { img: upsize(pg.thumbnail.source), extract: '' };
+    }
+    if (!err1) err1 = 'no-thumb';
+  } catch (e) { err1 = (err1 ? err1 + ' ' : '') + 'api:' + (e && e.message ? e.message : e); }
+  if (err1) console.log('[wiki] ' + title + ' -> ' + err1);
+  return { img: '', extract: '' };
+}
+
+// بنرفع حجم الصورة شوية لو جاية صغيرة
+function upsize(u) {
+  return String(u).replace(/\/(\d{2,3})px-/, (m, n) => '/' + (Number(n) < 200 ? '200' : n) + 'px-');
+}
+
 async function wikiThumbs(items) {
   return Promise.all(items.map(async (it) => {
     try {
-      const raw = await cached('wikithumb:' + it.title, 12 * 60 * 60 * 1000, () =>
-        fetchText('https://ar.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(it.title.replace(/ /g, '_')), { timeout: 6000 }));
-      const j = JSON.parse(raw);
-      const img = (j.thumbnail && j.thumbnail.source) || '';
-      return Object.assign({}, it, { image: img, extract: (j.extract || '').slice(0, 140) });
+      const got = await cached('wikithumb2:' + it.title, 12 * 60 * 60 * 1000, () => wikiThumbOne(it.title));
+      return Object.assign({}, it, { image: got.img || '', extract: got.extract || '' });
     } catch {
       return Object.assign({}, it, { image: '', extract: '' });
     }
@@ -486,4 +551,4 @@ async function collect() {
   };
 }
 
-module.exports = { collect, ARAB, WORLD, NEWS_SOURCES };
+module.exports = { collect, ARAB, WORLD, NEWS_SOURCES, __wikiThumbs: wikiThumbs, __wikiThumbOne: wikiThumbOne };

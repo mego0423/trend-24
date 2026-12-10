@@ -136,25 +136,31 @@ function fallbackArt(seed) {
 }
 
 // صورة من ويكيبيديا العربية لو الترند شخصية أو حدث معروف
+const UA_WIKI = 'Trend24Bot/1.0 (https://trend-24.onrender.com; contact: admin@trend-24.onrender.com)';
+let wikiBlockedUntil = 0;
 async function wikiThumb(q) {
   const key = 'wiki:' + q;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.img;
   let img = '';
-  try {
-    const api = 'https://ar.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&gsrsearch=' +
-      encodeURIComponent(q) + '&prop=pageimages&piprop=thumbnail&pithumbsize=480&pilicense=any';
-    const res = await fetch(api, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(6000) });
-    if (res.ok) {
-      const j = await res.json();
-      const pages = (j && j.query && j.query.pages) || {};
-      for (const k of Object.keys(pages)) {
-        const t = pages[k] && pages[k].thumbnail && pages[k].thumbnail.source;
-        if (t && /^https?:\/\//.test(t)) { img = t; break; }
+  if (Date.now() > wikiBlockedUntil) {
+    try {
+      const api = 'https://ar.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&gsrsearch=' +
+        encodeURIComponent(q) + '&prop=pageimages&piprop=thumbnail&pithumbsize=480&pilicense=any';
+      const res = await fetch(api, { headers: { 'user-agent': UA_WIKI }, signal: AbortSignal.timeout(6000) });
+      if (res.status === 429 || res.status === 503) {
+        wikiBlockedUntil = Date.now() + 10 * 60 * 1000;
+      } else if (res.ok) {
+        const j = await res.json();
+        const pages = (j && j.query && j.query.pages) || {};
+        for (const k of Object.keys(pages)) {
+          const t = pages[k] && pages[k].thumbnail && pages[k].thumbnail.source;
+          if (t && /^https?:\/\//.test(t)) { img = t; break; }
+        }
       }
+    } catch {
+      img = '';
     }
-  } catch {
-    img = '';
   }
   cache.set(key, { at: Date.now(), img });
   return img;

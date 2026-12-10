@@ -10,7 +10,8 @@
   var live = document.getElementById('live');
   if (!live) return;
 
-  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function wikiArt(t){var s=String(t||'ت').trim(),c=s.slice(0,1)||'ت',h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;var u=h%360;var svg='<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84"><rect width="84" height="84" fill="hsl('+u+',70%,55%)"/><text x="42" y="56" font-size="36" font-family="Tahoma,Arial" fill="#fff" text-anchor="middle">'+c+'</text></svg>';return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);}
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function nf(n) { return Number(n || 0).toLocaleString('en-US'); }
   function shortN(n) {
     if (n >= 1e6) return (n / 1e6).toFixed(1).replace('.0', '') + ' مليون';
@@ -187,7 +188,7 @@
     if (state.wiki.length) {
       setSec('sec-wiki', '<h2 id="wiki">الأكثر قراءة على ويكيبيديا العربية</h2><div class="wiki">' + state.wiki.map(function (w) {
         return '<a class="witem" href="' + esc(w.url) + '" target="_blank" rel="noopener">' +
-          (w.image ? '<img src="' + esc(w.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<img alt="" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">') +
+          '<img src="' + esc(w.image || wikiArt(w.title)) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' +
           '<span class="wt">' + esc(w.title) + '<br><span class="wv">' + shortN(w.views) + ' قراءة</span></span></a>';
       }).join('') + '</div>');
     }
