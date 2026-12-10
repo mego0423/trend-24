@@ -68,7 +68,9 @@ function prepare(data, cfg) {
 
   return {
     updatedAt: data.updatedAt, sections: sec,
-    egypt, arab, world, news, social, facebook, worldNews, wiki, gamesTop, gameNews, health: data.health || [],
+    egypt, arab, world, news, social, facebook, worldNews, wiki, gamesTop, gameNews,
+    // مصادر داخلية (زي فيسبوك صفحتنا) مش بتظهر في حالة المصادر غير لما يبقى فيها محتوى فعلًا
+    health: (data.health || []).filter((h) => !h.internal || (h.ok && h.count > 0)),
     fixtures: (data.fixtures && Array.isArray(data.fixtures.days)) ? data.fixtures : { days: [] },
   };
 }
@@ -653,10 +655,10 @@ function renderPage(data, cfg) {
           <span class="wt">${esc(w.title)}<span class="wv">${short(w.views)} قراءة</span></span>
         </a>`).join('')}</div></div>
     </div>` : ''}
-    <div class="wcard">
+    ${d.health.length ? `<div class="wcard">
       <div class="wt2">حالة المصادر</div>
       <div class="wbody"><div class="health">${d.health.map((h) => `<span class="${h.ok ? '' : 'bad'}">${esc(h.name)} ${h.ok ? h.count : 'متعطل'}</span>`).join('')}</div></div>
-    </div>
+    </div>` : ''}
   </aside>
 </div>
 

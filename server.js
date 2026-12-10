@@ -129,7 +129,7 @@ const server = http.createServer(async (req, res) => {
         updatedAt: state.data ? state.data.updatedAt : null,
         ageSeconds: state.at ? Math.round((Date.now() - state.at) / 1000) : null,
         error: state.error,
-        sources: state.data ? state.data.health : [],
+        sources: state.data ? (state.data.health || []).filter((h) => !h.internal || (h.ok && h.count > 0)) : [],
       };
       payload.summary = { engine: summary.engineName(), done: summary.stats.done, failed: summary.stats.failed, queued: summary.stats.queued };
       return send(res, 200, JSON.stringify(payload), 'application/json', req, { 'cache-control': 'no-store' });

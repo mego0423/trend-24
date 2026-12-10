@@ -308,9 +308,11 @@ async function fbTopPosts() {
   // التوكن ممكن يكون بتاع يوزر: بنجيب منه توكن الصفحة الأول، ولو مش يوزر توكن بنكمّل بيه زي ما هو
   let pageToken = token;
   let pageName = '';
+  let pagesN = -1; // -1 يعني إن me/accounts نفسه رجع خطأ
   try {
     const acc = await fbGraph('me/accounts?fields=id,name,access_token&limit=25', token);
     const pages = (acc && acc.data) || [];
+    pagesN = pages.length;
     if (pages.length) {
       const pick = pages.find((p) => /trend\s*[- ]?24|ترند\s*[- ]?٢٤|ترند\s*[- ]?24/i.test(String(p.name || ''))) || pages[0];
       if (pick && pick.access_token) { pageToken = pick.access_token; pageName = String(pick.name || ''); }
@@ -339,7 +341,7 @@ async function fbTopPosts() {
     };
   }).filter((p) => p.message && p.url);
   posts.sort((a, b) => b.engagement - a.engagement);
-  console.log('[facebook] as=' + (pageName || 'page-token') + ' raw=' + raw.length + ' kept=' + posts.length +
+  console.log('[facebook] as=' + (pageName || 'page-token') + ' pages=' + pagesN + ' raw=' + raw.length + ' kept=' + posts.length +
     (raw[0] ? ' keys=' + Object.keys(raw[0]).join(',') : ' payload=' + JSON.stringify(j).slice(0, 220)));
   return posts.slice(0, 6);
 }
@@ -428,6 +430,9 @@ async function collect() {
 
   // فيسبوك: بوستات صفحتنا مرتبة بالتفاعل الحقيقي من الـ API
   const fbRaw = await timed('فيسبوك (صفحتنا)', fbTopPosts, []);
+  // المصدر ده داخلي (بوستات صفحتنا) — مش بنوريه للزوار في حالة المصادر غير لما يبقى فيه بوستات فعلًا
+  const fbHealth = health.find((h) => h.name === 'فيسبوك (صفحتنا)');
+  if (fbHealth) fbHealth.internal = true;
   const facebook = fbRaw.map((p, i) => {
     const title = p.message.length > 95 ? p.message.slice(0, 95).replace(/\s+\S*$/, '') + '…' : p.message;
     const label = p.engagement
