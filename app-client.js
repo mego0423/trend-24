@@ -76,6 +76,19 @@
     }).filter(function (x) { return x.title && x.url; });
   }
 
+  // نفس حساب id الخبر اللي في السيرفر (FNV-1a) عشان اللينك الداخلي يفضل زي ما هو
+  function itemId(url) {
+    var s = String(url || ''), h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+    }
+    var out = h.toString(36);
+    while (out.length < 7) out = '0' + out;
+    return out;
+  }
+  function newsHref(n) { var id = n.id || itemId(n.url); return '/n/' + id; }
+
   function hashStr(s) { var h = 0, t = String(s || ''); for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return Math.abs(h); }
   function pick(arr, seed) { return arr[hashStr(seed) % arr.length]; }
   function clip(t, n) {
@@ -123,7 +136,7 @@
     return '<li class="row"><span class="n">' + it.rank + '</span><a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) + '</a><span class="t">' + esc(it.trafficLabel || '') + '</span></li>';
   }
   function newsLi(n) {
-    return '<li class="nrow"><a href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.title) + '</a>' +
+    return '<li class="nrow"><a href="' + esc(newsHref(n)) + '">' + esc(n.title) + '</a>' +
       (newsHook(n) ? '<p class="nhook">' + esc(newsHook(n)) + '</p>' : '') +
       '<span class="nmeta"><span class="badge">' + esc(n.source) + '</span>' + (n.publishedAt ? '<span class="tm">' + ago(n.publishedAt) + '</span>' : '') + '</span></li>';
   }

@@ -3,7 +3,8 @@ const http = require('http');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const { collect } = require('./collect');
-const { renderPage, renderPrivacy, prepare, matchesSection } = require('./render');
+const { renderPage, renderPrivacy, renderArticle, renderArticleMissing, prepare, matchesSection } = require('./render');
+const summary = require('./summary');
 const { loginPage, dashboard } = require('./admin');
 const store = require('./store');
 
@@ -17,6 +18,7 @@ async function refresh() {
   const t0 = Date.now();
   try {
     const data = await collect();
+    summary.decorate(data);
     data.updatedAt = Date.now();
     state.data = data;
     state.at = Date.now();
@@ -129,6 +131,7 @@ const server = http.createServer(async (req, res) => {
         error: state.error,
         sources: state.data ? state.data.health : [],
       };
+      payload.summary = { engine: summary.engineName(), done: summary.stats.done, failed: summary.stats.failed, queued: summary.stats.queued };
       return send(res, 200, JSON.stringify(payload), 'application/json', req, { 'cache-control': 'no-store' });
     }
 
@@ -137,6 +140,29 @@ const server = http.createServer(async (req, res) => {
       const d = prepare(state.data, store.load());
       d.updatedAt = state.data.updatedAt;
       return send(res, 200, JSON.stringify(d), 'application/json', req);
+    }
+
+    if (path.startsWith('/n/')) {
+      const id = path.slice(3).replace(/\/+$/, '');
+      const cfg = store.load();
+      const d = state.data;
+      if (!d) return send(res, 200, LOADING, 'text/html', req);
+      const v = prepare(d, cfg);
+      const live = [].concat(v.news || [], v.gameNews || [], v.worldNews || []).find((x) => x && x.id === id);
+      let it = null;
+      let pending = false;
+      if (live) {
+        it = live;
+        pending = !live.art;
+      } else {
+        const rec = summary.get(id);
+        if (rec && summary.visible(rec, cfg)) {
+          it = { id: rec.id, title: rec.t, url: rec.u, source: rec.s, image: rec.i, publishedAt: rec.p, section: rec.sec, art: rec.x };
+        }
+      }
+      if (!it) return send(res, 404, renderArticleMissing(cfg), 'text/html', req);
+      const body = Object.assign({}, it, { art: it.art || summary.fallback(it) });
+      return send(res, 200, renderArticle(body, cfg, { pending }), 'text/html', req, { 'cache-control': 'public, max-age=120' });
     }
 
     if (path === '/privacy') {
@@ -170,9 +196,29 @@ const server = http.createServer(async (req, res) => {
 
     if (path === '/sitemap.xml') {
       const base = process.env.SITE_URL || 'https://trend-24.onrender.com';
+      const cfg = store.load();
+      const seen = new Set();
+      const rows = [];
+      try {
+        if (state.data) {
+          const v = prepare(state.data, cfg);
+          [].concat(v.news || [], v.gameNews || [], v.worldNews || []).forEach((x) => {
+            if (!x || !x.id || seen.has(x.id)) return;
+            seen.add(x.id);
+            rows.push('  <url><loc>' + base + '/n/' + x.id + '</loc><changefreq>hourly</changefreq><priority>0.7</priority></url>');
+          });
+        }
+      } catch {}
+      summary.recent(120).forEach((r) => {
+        if (!r || !r.id || seen.has(r.id)) return;
+        if (!summary.visible(r, cfg)) return;
+        seen.add(r.id);
+        rows.push('  <url><loc>' + base + '/n/' + r.id + '</loc><changefreq>daily</changefreq><priority>0.6</priority></url>');
+      });
       const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
         '  <url><loc>' + base + '/</loc><lastmod>' + new Date().toISOString().slice(0, 10) +
-        '</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>\n</urlset>\n';
+        '</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>\n' +
+        rows.slice(0, 300).join('\n') + '\n</urlset>\n';
       return send(res, 200, xml, 'application/xml', req, { 'cache-control': 'public, max-age=600' });
     }
 
@@ -299,6 +345,6 @@ store.hydrate().then(() => store.ensurePassword());
 server.listen(PORT, () => {
   console.log('trend-24 on http://localhost:' + PORT + ' (refresh every ' + REFRESH_MIN + ' min)');
 });
-refresh().then(() => setInterval(refresh, Math.max(3, REFRESH_MIN) * 60 * 1000));
+summary.loadArchive().catch(() => {}).then(() => refresh()).then(() => setInterval(refresh, Math.max(3, REFRESH_MIN) * 60 * 1000));
 
 process.on('SIGTERM', () => server.close(() => process.exit(0)));

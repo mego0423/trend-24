@@ -60,6 +60,51 @@ async function ghPut(json) {
   if (j && j.content) ghSha = j.content.sha;
 }
 
+// ---------- قراءة/كتابة أي ملف في نفس الريبو (أرشيف صفحات الأخبار) ----------
+async function ghList(dir) {
+  if (!ghReady()) return [];
+  const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + dir + '?ref=' + GH.branch, {
+    headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24' },
+  });
+  if (r.status === 404) return [];
+  if (!r.ok) throw new Error('github list ' + r.status);
+  const j = await r.json();
+  return Array.isArray(j) ? j.map((x) => ({ name: x.name, path: x.path, sha: x.sha, size: x.size })) : [];
+}
+
+const fileShas = new Map();
+
+async function ghGetFile(p) {
+  if (!ghReady()) return null;
+  const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + p + '?ref=' + GH.branch, {
+    headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24' },
+  });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('github get ' + r.status);
+  const j = await r.json();
+  if (j && j.sha) fileShas.set(p, j.sha);
+  return { text: Buffer.from(String(j.content || '').replace(/\n/g, ''), 'base64').toString('utf8'), sha: j.sha };
+}
+
+async function ghPutFile(p, text, message) {
+  if (!ghReady()) throw new Error('github: مش متظبط');
+  if (!fileShas.has(p)) {
+    try { await ghGetFile(p); } catch {}
+  }
+  const body = { message: message || ('articles ' + new Date().toISOString()), content: Buffer.from(text).toString('base64'), branch: GH.branch };
+  const sha = fileShas.get(p);
+  if (sha) body.sha = sha;
+  const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + p, {
+    method: 'PUT',
+    headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24', 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error('github put ' + r.status + ' ' + (await r.text()).slice(0, 120));
+  const j = await r.json();
+  if (j && j.content && j.content.sha) fileShas.set(p, j.content.sha);
+  return true;
+}
+
 function schedulePush() {
   if (!ghReady()) return;
   if (!hydrated) { console.warn('[state] مش هرفع على GitHub قبل ما أقرأ النسخة المحفوظة أول'); return; }
@@ -181,4 +226,4 @@ function validSession(token) {
 
 function csrf() { return sign('csrf').slice(0, 32); }
 
-module.exports = { load, save, ensurePassword, verify, setPassword, makeSession, validSession, csrf, hydrate, durable, DIR, FILE };
+module.exports = { load, save, ensurePassword, verify, setPassword, makeSession, validSession, csrf, hydrate, durable, DIR, FILE, ghList, ghGetFile, ghPutFile };

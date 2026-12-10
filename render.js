@@ -141,7 +141,7 @@ function newsItem(n) {
   return `<li class="nrow">
     ${n.image ? `<img class="thumb" src="${esc(n.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="thumb empty"></span>'}
     <div class="nbody">
-      <a class="nt" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>
+      <a class="nt" href="${n.id ? '/n/' + n.id : esc(n.url)}"${n.id ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
       ${newsHook(n) ? `<p class="nhook">${esc(newsHook(n))}</p>` : ''}
       <span class="nmeta"><span class="badge">${esc(n.source)}</span>${n.publishedAt ? '<span class="tm">' + ago(n.publishedAt) + '</span>' : ''}</span>
     </div>
@@ -815,4 +815,160 @@ function renderPrivacy(cfg) {
 </html>`;
 }
 
-module.exports = { renderPage, renderPrivacy, prepare, matchesSection, itemKey, esc, CSS };
+/* ---------- صفحة الخبر ---------- */
+const SECTION_LABEL = { news: 'أخبار', games: 'ألعاب', worldnews: 'العالم' };
+
+const ARTICLE_CSS = `
+.artpage{max-width:820px;margin:0 auto;padding:22px 16px 46px}
+.arthead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 16px;border-bottom:1px solid var(--line);margin-bottom:18px;flex-wrap:wrap}
+.arthead .brand-logo svg{height:40px;width:auto;color:#12161c}
+.artsec{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;color:#fff;background:var(--hot);border-radius:999px;padding:4px 12px}
+.artpage h1{font-size:25px;line-height:1.6;margin:12px 0 10px}
+.artmeta{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--dim);margin-bottom:4px}
+.artmeta b{color:var(--txt);font-weight:700}
+.artimg{width:100%;border-radius:var(--radius);display:block;margin:16px 0 6px;border:1px solid var(--line);background:var(--bg2)}
+.artcredit{font-size:11.5px;color:var(--dim);margin:0 0 18px}
+.artbody p{font-size:16.5px;line-height:2.05;margin:0 0 14px;color:var(--txt)}
+.artbody p.hookline{font-size:19.5px;font-weight:700;line-height:1.95}
+.artsrc{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:22px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+.artsrc a.srcbtn{background:var(--hot);color:#fff;border-radius:999px;padding:9px 18px;font-weight:800;font-size:13.5px}
+.artsrc span{font-size:13px;color:var(--dim)}
+.artshare{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.artshare a,.artshare button{border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:13px;font-weight:700;background:var(--card);color:var(--txt);cursor:pointer;font-family:inherit}
+.artnote{font-size:12px;color:var(--dim);margin-top:16px;line-height:1.9}
+.artpending{display:inline-block;font-size:12px;color:var(--dim);background:var(--bg2);border-radius:8px;padding:4px 10px;margin:0 0 14px}
+`;
+
+function splitHook(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!t) return { hook: '', rest: '' };
+  const m = t.match(/^(.{25,240}?[.؟!…])\s+([\s\S]+)$/u);
+  if (m) return { hook: m[1], rest: m[2] };
+  return { hook: t, rest: '' };
+}
+
+function renderArticle(it, cfg, opts) {
+  opts = opts || {};
+  cfg = cfg || {};
+  const SITE = process.env.SITE_URL || 'https://trend-24.onrender.com';
+  const pageUrl = SITE + '/n/' + it.id;
+  const secLabel = SECTION_LABEL[it.section] || 'أخبار';
+  const text = String(it.art || it.summary || '').trim();
+  const { hook, rest } = splitHook(text);
+  const bodyHtml = (hook ? `<p class="hookline">${esc(hook)}</p>` : '') + (rest ? `<p>${esc(rest)}</p>` : '');
+  const img = /^https?:/.test(String(it.image || '')) ? it.image : '';
+  const ogImg = img || (SITE + '/og.jpg');
+  let when = '';
+  try {
+    when = new Date(it.publishedAt || Date.now()).toLocaleString('ar-EG', {
+      timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+    });
+  } catch { when = ''; }
+  const shareText = String(it.title || '') + '\n' + pageUrl;
+  const jsonld = {
+    '@context': 'https://schema.org', '@type': 'NewsArticle',
+    headline: String(it.title || '').slice(0, 110),
+    datePublished: it.publishedAt ? new Date(it.publishedAt).toISOString() : new Date().toISOString(),
+    url: pageUrl,
+    image: img ? [img] : [SITE + '/og.jpg'],
+    publisher: { '@type': 'Organization', name: 'ترند ٢٤ | Trend 24' },
+    isBasedOn: it.url || undefined,
+  };
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(String(it.title || '').slice(0, 95))} | ترند ٢٤</title>
+<meta name="description" content="${esc(String(hook || text || it.title || '').slice(0, 180))}">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#ffffff">
+<link rel="canonical" href="${pageUrl}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ترند ٢٤ | Trend 24">
+<meta property="og:locale" content="ar_EG">
+<meta property="og:url" content="${pageUrl}">
+<meta property="og:title" content="${esc(String(it.title || '').slice(0, 95))}">
+<meta property="og:description" content="${esc(String(hook || text || '').slice(0, 180))}">
+<meta property="og:image" content="${esc(ogImg)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(String(it.title || '').slice(0, 95))}">
+<meta name="twitter:description" content="${esc(String(hook || text || '').slice(0, 180))}">
+<meta name="twitter:image" content="${esc(ogImg)}">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>${CSS}${LEGAL_CSS}${ARTICLE_CSS}</style><style>${designCss(cfg)}</style>
+</head>
+<body>
+<div class="artpage">
+  <div class="arthead">
+    <a class="brand" href="/" aria-label="ترند ٢٤ — الصفحة الرئيسية"><span class="brand-logo">${BRAND_SVG}</span></a>
+    <a class="backlink" href="/">الرجوع للرئيسية</a>
+  </div>
+
+  <span class="artsec">${esc(secLabel)}</span>
+  <h1>${esc(it.title)}</h1>
+  <div class="artmeta">
+    <span>المصدر: <b>${esc(it.source || '')}</b></span>
+    ${when ? `<span>${esc(when)} بتوقيت القاهرة</span>` : ''}
+  </div>
+
+  ${img ? `<img class="artimg" src="${esc(img)}" alt="" loading="eager" referrerpolicy="no-referrer">
+  <p class="artcredit">الصورة من ${esc(it.source || 'المصدر')}</p>` : ''}
+
+  ${opts.pending ? '<span class="artpending">الملخص الكامل بيتكتب دلوقت — الصفحة بتتحدّث لوحدها</span>' : ''}
+  <div class="artbody">${bodyHtml}</div>
+
+  <div class="artsrc">
+    <a class="srcbtn" href="${esc(it.url)}" target="_blank" rel="noopener nofollow">الخبر من ${esc(it.source || 'المصدر')}</a>
+    <span>الملخص بتحرير ترند ٢٤، والتفاصيل الكاملة عند المصدر.</span>
+  </div>
+
+  <div class="artshare">
+    <a href="https://wa.me/?text=${encodeURIComponent(shareText)}" target="_blank" rel="noopener">شير واتساب</a>
+    <a href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl)}" target="_blank" rel="noopener">شير فيسبوك</a>
+    <button type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText('${pageUrl}');this.textContent='اتنسخ'">انسخ اللينك</button>
+  </div>
+
+  <p class="artnote">ترند ٢٤ بيجمع الأخبار من مصادرها العامة وبيعيد صياغتها بالعربي في ملخص قصير، وكل خبر ليه لينك للمصدر الأصلي. لو أنت صاحب المحتوى وليك ملاحظة، كلّمنا على <a href="mailto:ahmedm1993eg@gmail.com">ahmedm1993eg@gmail.com</a>.</p>
+
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
+  ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
+</div>
+<script type="application/ld+json">${JSON.stringify(jsonld)}</script>
+</body>
+</html>`;
+}
+
+function renderArticleMissing(cfg) {
+  cfg = cfg || {};
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الخبر مش موجود | ترند ٢٤</title>
+<meta name="robots" content="noindex,follow">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>${CSS}${LEGAL_CSS}</style><style>${designCss(cfg)}</style>
+</head>
+<body>
+<div class="legalpage">
+  <div class="legalhead">
+    <a class="brand" href="/" aria-label="ترند ٢٤ — الصفحة الرئيسية"><span class="brand-logo">${BRAND_SVG}</span></a>
+    <a class="backlink" href="/">الرجوع للرئيسية</a>
+  </div>
+  <h1>الخبر ده مش موجود</h1>
+  <p class="lead">الصفحة دي ممكن تكون خرجت من الترند أو اتشالت من اللوحة. تعالا نشوف اللي على الترند دلوقت.</p>
+  <div class="legalbox"><p><a href="/">الرجوع للصفحة الرئيسية</a></p></div>
+</div>
+</body>
+</html>`;
+}
+
+module.exports = { renderPage, renderPrivacy, renderArticle, renderArticleMissing, prepare, matchesSection, itemKey, esc, CSS };
