@@ -3,7 +3,7 @@ const http = require('http');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const { collect } = require('./collect');
-const { renderPage, prepare, matchesSection } = require('./render');
+const { renderPage, renderPrivacy, prepare, matchesSection } = require('./render');
 const { loginPage, dashboard } = require('./admin');
 const store = require('./store');
 
@@ -137,6 +137,10 @@ const server = http.createServer(async (req, res) => {
       const d = prepare(state.data, store.load());
       d.updatedAt = state.data.updatedAt;
       return send(res, 200, JSON.stringify(d), 'application/json', req);
+    }
+
+    if (path === '/privacy') {
+      return send(res, 200, renderPrivacy(store.load()), 'text/html', req, { 'cache-control': 'public, max-age=3600' });
     }
 
     if (path === '/matches') {
