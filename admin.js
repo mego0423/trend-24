@@ -83,6 +83,7 @@ function dashboard(data, cfg, csrf, flash, error) {
   (data.world || []).forEach((c) => labels.add('ترند ' + c.name));
   (data.news || []).forEach((n) => labels.add(n.source));
   (data.social || []).forEach((n) => labels.add(n.source));
+  (data.facebook || []).forEach((n) => labels.add(n.source));
   (data.worldNews || []).forEach((n) => labels.add(n.source));
   if ((data.wiki || []).length) labels.add('ويكيبيديا العربية');
   if (data.games && (data.games.top || []).length) labels.add('ستيم');
@@ -111,6 +112,7 @@ function dashboard(data, cfg, csrf, flash, error) {
         <span>دول عربية ${(data.arab || []).length}</span>
         <span>أخبار ${(data.news || []).length}</span>
         <span>سوشيال ${(data.social || []).length}</span>
+        <span>فيسبوك ${(data.facebook || []).length}</span>
         <span>ويكيبيديا ${(data.wiki || []).length}</span>
         <span>مخفي ${hidden.length}</span>
       </div></div>

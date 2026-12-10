@@ -58,6 +58,7 @@ function prepare(data, cfg) {
   })).filter((c) => c.trends.length);
   const news = (data.news || []).filter((n) => allow('news', n.title, n.source));
   const social = (data.social || []).filter((n) => allow('social', n.title, n.source));
+  const facebook = (data.facebook || []).filter((n) => allow('facebook', n.title, n.source));
   const worldNews = (data.worldNews || []).filter((n) => allow('worldnews', n.title, n.source));
   const wiki = (data.wiki || []).filter((w) => allow('wiki', w.title, 'ويكيبيديا العربية'));
   const gamesTop = ((data.games && data.games.top) || []).filter((g) => allow('game', g.title, 'ستيم'))
@@ -66,7 +67,7 @@ function prepare(data, cfg) {
 
   return {
     updatedAt: data.updatedAt, sections: sec,
-    egypt, arab, world, news, social, worldNews, wiki, gamesTop, gameNews, health: data.health || [],
+    egypt, arab, world, news, social, facebook, worldNews, wiki, gamesTop, gameNews, health: data.health || [],
     fixtures: (data.fixtures && Array.isArray(data.fixtures.days)) ? data.fixtures : { days: [] },
   };
 }
@@ -156,6 +157,15 @@ function socialItem(n) {
       <a class="nt" href="${n.id ? '/n/' + n.id : esc(n.url)}"${n.id ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
       ${hook ? `<p class="nhook">${esc(hook)}</p>` : ''}
       <span class="nmeta"><span class="badge">إكس</span>${n.tweetsLabel ? '<span class="tm">' + esc(n.tweetsLabel) + ' تغريدة</span>' : ''}<a class="tm" href="${esc(n.url)}" target="_blank" rel="noopener">شوف على إكس</a></span>
+    </div>
+  </li>`;
+}
+
+function fbItem(n) {
+  return `<li class="nrow">
+    <div class="nbody">
+      <a class="nt" href="${n.id ? '/n/' + n.id : esc(n.url)}"${n.id ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
+      <span class="nmeta"><span class="badge">فيسبوك</span>${n.engagementLabel ? '<span class="tm">' + esc(n.engagementLabel) + '</span>' : ''}<a class="tm" href="${esc(n.url)}" target="_blank" rel="noopener">شوف البوست</a></span>
     </div>
   </li>`;
 }
@@ -550,10 +560,15 @@ function renderPage(data, cfg) {
     ${rest.length ? `<ul class="list">${rest.map(trendRow).join('')}</ul>` : ''}
   </section>` : ''}
 
-  ${s.social && d.social.length ? `<section class="sec" id="sec-social">
-    <h2 class="sec-t" id="social">ترند <span style="color:var(--hot)">السوشيال</span> في مصر <em>إكس</em></h2>
-    <p class="sub">الكلام اللي الناس بتتكلم عنه على إكس (تويتر) في مصر دلوقت — بيتحدث مع كل تحديث للصفحة.</p>
-    <ul class="list">${d.social.slice(0, 10).map(socialItem).join('')}</ul>
+  ${s.social && (d.social.length || d.facebook.length) ? `<section class="sec" id="sec-social">
+    <h2 class="sec-t" id="social">ترند <span style="color:var(--hot)">السوشيال</span> في مصر <em>${d.facebook.length ? 'إكس وفيسبوك' : 'إكس'}</em></h2>
+    <p class="sub">${d.facebook.length
+      ? 'الكلام اللي الناس بتتكلم عنه على إكس (تويتر) في مصر، وأكتر بوستات صفحتنا تفاعل على فيسبوك — بيتحدث مع كل تحديث للصفحة.'
+      : 'الكلام اللي الناس بتتكلم عنه على إكس (تويتر) في مصر دلوقت — بيتحدث مع كل تحديث للصفحة.'}</p>
+    ${d.social.length ? `<h3 style="font-size:15px;margin:14px 0 6px;color:var(--dim)">إكس (تويتر) في مصر</h3>
+    <ul class="list">${d.social.slice(0, 10).map(socialItem).join('')}</ul>` : ''}
+    ${d.facebook.length ? `<h3 style="font-size:15px;margin:16px 0 6px;color:var(--dim)">فيسبوك — أكتر بوستات صفحتنا تفاعل</h3>
+    <ul class="list">${d.facebook.map(fbItem).join('')}</ul>` : ''}
   </section>` : ''}
 
   ${s.matches ? matchesSection(d.fixtures) : ''}
@@ -876,7 +891,7 @@ function renderPrivacy(cfg) {
 }
 
 /* ---------- صفحة الخبر ---------- */
-const SECTION_LABEL = { news: 'أخبار', games: 'ألعاب', worldnews: 'العالم', social: 'ترند السوشيال' };
+const SECTION_LABEL = { news: 'أخبار', games: 'ألعاب', worldnews: 'العالم', social: 'ترند السوشيال', facebook: 'فيسبوك' };
 
 const ARTICLE_CSS = `
 .artpage{max-width:820px;margin:0 auto;padding:22px 16px 46px}

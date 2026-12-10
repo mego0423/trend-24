@@ -284,6 +284,42 @@ async function trendContext(name) {
   }
 }
 
+
+// ---------- فيسبوك: أكتر بوستات صفحة ترند ٢٤ تفاعل ----------
+// بيقرا من Graph API الرسمي بصلاحية الصفحة (FB_PAGE_TOKEN). لو التوكن مش موجود، القسم بيختفي.
+async function fbTopPosts() {
+  const token = process.env.FB_PAGE_TOKEN;
+  if (!token) return [];
+  const fields = 'message,created_time,permalink_url,full_picture,shares,' +
+    'reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)';
+  const url = 'https://graph.facebook.com/me/posts?fields=' + encodeURIComponent(fields) +
+    '&limit=25&access_token=' + encodeURIComponent(token);
+  const res = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+  const txt = await res.text();
+  let j = null;
+  try { j = JSON.parse(txt); } catch (e) { j = null; }
+  if (!res.ok || (j && j.error)) {
+    const m = (j && j.error && (j.error.message || j.error.type)) || ('HTTP ' + res.status);
+    throw new Error('facebook: ' + String(m).slice(0, 90));
+  }
+  const posts = ((j && j.data) || []).map((p) => {
+    const message = String(p.message || '').replace(/\s+/g, ' ').trim();
+    const reactions = (p.reactions && p.reactions.summary && p.reactions.summary.total_count) || 0;
+    const comments = (p.comments && p.comments.summary && p.comments.summary.total_count) || 0;
+    const shares = (p.shares && p.shares.count) || 0;
+    return {
+      message,
+      url: p.permalink_url || '',
+      image: p.full_picture || '',
+      publishedAt: Date.parse(p.created_time) || 0,
+      reactions, comments, shares,
+      engagement: reactions + comments + shares,
+    };
+  }).filter((p) => p.message && p.url);
+  posts.sort((a, b) => b.engagement - a.engagement);
+  return posts.slice(0, 6);
+}
+
 // ---------- main ----------
 async function collect() {
   const health = [];
@@ -366,6 +402,31 @@ async function collect() {
     };
   });
 
+  // فيسبوك: بوستات صفحتنا مرتبة بالتفاعل الحقيقي من الـ API
+  const fbRaw = await timed('فيسبوك (صفحتنا)', fbTopPosts, []);
+  const facebook = fbRaw.map((p, i) => {
+    const title = p.message.length > 95 ? p.message.slice(0, 95).replace(/\s+\S*$/, '') + '…' : p.message;
+    const label = p.engagement
+      ? p.engagement + ' تفاعل (' + p.reactions + ' رد، ' + p.comments + ' كومنت، ' + p.shares + ' شير)'
+      : '';
+    return {
+      rank: i + 1,
+      title,
+      url: p.url,
+      source: 'فيسبوك — صفحة ترند ٢٤',
+      publishedAt: p.publishedAt,
+      image: p.image,
+      reactions: p.reactions,
+      comments: p.comments,
+      shares: p.shares,
+      engagement: p.engagement,
+      engagementLabel: label,
+      summary: p.message.slice(0, 300),
+      skipSummary: true,
+      template: p.message.slice(0, 420) + (label ? ' — ' + label + ' على صفحة ترند ٢٤ على فيسبوك.' : ''),
+    };
+  });
+
   return {
     updatedAt: Date.now(),
     egypt,
@@ -376,6 +437,7 @@ async function collect() {
     wiki: wikiWithImages,
     games: { top: steam, news: gameNews.slice(0, 18) },
     social,
+    facebook,
     fixtures: fx,
     health,
   };

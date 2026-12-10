@@ -148,7 +148,7 @@ const server = http.createServer(async (req, res) => {
       const d = state.data;
       if (!d) return send(res, 200, LOADING, 'text/html', req);
       const v = prepare(d, cfg);
-      const live = [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || []).find((x) => x && x.id === id);
+      const live = [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || [], v.facebook || []).find((x) => x && x.id === id);
       let it = null;
       let pending = false;
       if (live) {
@@ -206,7 +206,7 @@ const server = http.createServer(async (req, res) => {
       try {
         if (state.data) {
           const v = prepare(state.data, cfg);
-          [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || []).forEach((x) => {
+          [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || [], v.facebook || []).forEach((x) => {
             if (!x || !x.id || seen.has(x.id)) return;
             seen.add(x.id);
             rows.push('  <url><loc>' + base + '/n/' + x.id + '</loc><changefreq>hourly</changefreq><priority>0.7</priority></url>');

@@ -272,7 +272,7 @@ function visible(rec, cfg) {
   cfg = cfg || {};
   const hidden = new Set(cfg.hiddenItems || []);
   const blockedSrc = new Set(cfg.blockedSources || []);
-  const kind = rec.sec === 'games' ? 'gamenews' : rec.sec === 'worldnews' ? 'worldnews' : rec.sec === 'social' ? 'social' : 'news';
+  const kind = rec.sec === 'games' ? 'gamenews' : rec.sec === 'worldnews' ? 'worldnews' : rec.sec === 'social' ? 'social' : rec.sec === 'facebook' ? 'facebook' : 'news';
   if (hidden.has(kind + '|' + String(rec.t || '').trim())) return false;
   if (blockedSrc.has(rec.s)) return false;
   if (isExplicit(rec.t, cfg.blockedWords || [])) return false;
@@ -364,6 +364,7 @@ function decorate(data) {
   touch(data.games && data.games.news, 'games');
   touch(data.worldNews, 'worldnews');
   touch(data.social, 'social');
+  touch(data.facebook, 'facebook');
   pump().catch(() => {});
   return data;
 }
