@@ -303,14 +303,17 @@ async function fbTopPosts() {
     const m = (j && j.error && (j.error.message || j.error.type)) || ('HTTP ' + res.status);
     throw new Error('facebook: ' + String(m).slice(0, 90));
   }
-  const posts = ((j && j.data) || []).map((p) => {
-    const message = String(p.message || '').replace(/\s+/g, ' ').trim();
+  const raw = (j && j.data) || [];
+  const posts = raw.map((p) => {
+    const message = String(p.message || p.story || p.name || '').replace(/\s+/g, ' ').trim();
     const reactions = (p.reactions && p.reactions.summary && p.reactions.summary.total_count) || 0;
     const comments = (p.comments && p.comments.summary && p.comments.summary.total_count) || 0;
     const shares = (p.shares && p.shares.count) || 0;
+    const id = String(p.id || '');
+    const url = p.permalink_url || (id ? 'https://www.facebook.com/' + id.split('_').pop() : '');
     return {
       message,
-      url: p.permalink_url || '',
+      url,
       image: p.full_picture || '',
       publishedAt: Date.parse(p.created_time) || 0,
       reactions, comments, shares,
@@ -318,6 +321,8 @@ async function fbTopPosts() {
     };
   }).filter((p) => p.message && p.url);
   posts.sort((a, b) => b.engagement - a.engagement);
+  console.log('[facebook] raw=' + raw.length + ' kept=' + posts.length +
+    (raw[0] ? ' keys=' + Object.keys(raw[0]).join(',') : ' payload=' + JSON.stringify(j).slice(0, 220)));
   return posts.slice(0, 6);
 }
 
