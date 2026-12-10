@@ -22,23 +22,72 @@ const MAX_QUEUE = Math.max(1, Number(process.env.SUMMARY_MAX_QUEUE || 60));
 const KEEP_DAYS = Math.max(1, Number(process.env.ARTICLE_KEEP_DAYS || 21));
 
 const SYS = [
-  'انت محرر أخبار مصري شغال في موقع ترند ٢٤.',
-  'اكتب ملخص للخبر من ٣ لـ ٤ جمل بالمصري العادي (مش فصحى جامدة ومش عامية زيادة).',
+  'انت محرر أخبار مصري في موقع ترند ٢٤، وبتكتب لجمهور مصري على السوشيال ميديا.',
+  'اكتب ملخص للخبر من ٣ لـ ٤ جمل بالمصري العادي: زي ما حد بيحكي لصاحبه، مش فصحى جرنال ومش عامية زيادة.',
   'القواعد:',
-  '١. أول جملة تشد القارئ بأقوى معلومة في الخبر نفسه: رقم، اسم، نتيجة، أو تصريح. من غير مبالغة ومن غير سؤال.',
-  '٢. الجمل اللي بعدها الحقائق المهمة اللي في النص، بالترتيب، كل جملة معلومة جديدة.',
-  '٣. ممنوع تخترع أي معلومة مش موجودة في النص، وممنوع توقّع نتيجة مش مكتوبة.',
-  '٤. ممنوع تكتب كلمة العنوان أو الوصف، وممنوع تشاور على النص الأصلي أو تقول "المقال بيقول".',
-  '٥. ممنوع سؤال بلاغي، وممنوع "هل تعلم"، وممنوع هاشتاج أو إيموجي أو نجوم.',
-  '٦. متنسخش صياغة المصدر: اكتب بأسلوبك، ومتاخدش أكتر من ٣ كلمات ورا بعض حرفيًا من النص.',
-  '٧. الطول من ٤٠ لـ ١٠٠ كلمة. اكتب الملخص بس، من غير أي مقدمة ولا عنوان ولا شرح.',
+  '١. أول جملة هي الخبطة: أقوى معلومة في الخبر نفسه (رقم، اسم، قرار، نتيجة) بصياغة قصيرة تشد. من غير سؤال ومن غير مبالغة.',
+  '٢. بعدها الجمل اللي فيها الحقائق المهمة، كل جملة معلومة جديدة، بالترتيب.',
+  '٣. استخدم التفاصيل اللي في النص. ممنوع تخترع أرقام أو أسماء أو نتايج مش موجودة.',
+  '٤. ممنوع الحشو والتحفظ: ممنوع "التفاصيل المتاحة لا توضح" و"لم يتسن لنا التأكد" و"حسب النص" و"المقال بيقول". لو النص فيه معلومتين اكتب جملتين مضبوطين أحسن من أربعة فيهم كلام فاضي.',
+  '٥. ممنوع تكتب كلمة العنوان أو الوصف، وممنوع سؤال بلاغي أو "هل تعلم"، وممنوع هاشتاج أو إيموجي.',
+  '٦. متنسخش صياغة المصدر: اكتب بأسلوبك، ومتاخدش أكتر من ٣ كلمات ورا بعض حرفيًا.',
+  '٧. الطول ٤٠ لـ ١٠٠ كلمة. اكتب الملخص بس من غير مقدمة ولا عنوان.',
+  'أمثلة على النبرة المطلوبة:',
+  '- "أسعار البنزين اتغيرت، واللي جاي ممكن يغلي حاجات تانية. قرار تحريك أسعار المنتجات البترولية خلّى الناس تسأل عن الخبز والمواصلات، والتضخم رجع تاني على الطاولة."',
+  '- "مليون و٧٠٠ ألف مسافر في مطار شانغي اتسربت بياناتهم. المطار طلع تحذير للمسافرين من مكالمات وإيميلات نصب، وطلب منهم ياخدوا بالهم."',
 ].join('\n');
+
+function stripHtml(html) {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#\d+;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function metaContent(html, re) {
+  const m = String(html || '').match(re);
+  return m ? stripHtml(m[1]) : '';
+}
+
+// بنجيب نص الخبر من صفحة المصدر نفسه (مش بننشره، بنستخدمه بس كمادة للملخص)
+async function articleText(url) {
+  if (!/^https?:/.test(String(url || ''))) return '';
+  try {
+    const res = await fetch(url, {
+      headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36', 'accept-language': 'ar,en;q=0.8' },
+      signal: AbortSignal.timeout(9000),
+      redirect: 'follow',
+    });
+    if (!res.ok) return '';
+    const type = String(res.headers.get('content-type') || '');
+    if (type && !/html|xml|text/i.test(type)) return '';
+    const html = (await res.text()).slice(0, 400000);
+    const og = metaContent(html, /<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']*)["']/i) ||
+      metaContent(html, /<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i);
+    const paras = [];
+    const re = /<p[^>]*>([\s\S]{40,600}?)<\/p>/gi;
+    let m;
+    while ((m = re.exec(html)) && paras.length < 8) {
+      const t = stripHtml(m[1]);
+      if (t && !/^(اقرأ|شاهد|تابع|اشترك|تابعنا|شارك|قد يعجبك)/.test(t)) paras.push(t);
+    }
+    const body = paras.join(' ').slice(0, 1100);
+    return (og ? og + ' ' : '') + body;
+  } catch {
+    return '';
+  }
+}
 
 function userMsg(it) {
   const parts = ['الخبر:'];
   parts.push('العنوان: ' + String(it.title || '').trim());
   const ex = String(it.summary || '').replace(/\s+/g, ' ').trim();
   if (ex) parts.push('التفاصيل: ' + ex);
+  if (it.body) parts.push('نص من المصدر: ' + String(it.body).slice(0, 1100));
   if (it.source) parts.push('المصدر: ' + it.source);
   parts.push('اكتب الملخص العربي دلوقت.');
   return parts.join('\n');
@@ -252,12 +301,24 @@ async function pump() {
       queued.delete(job.id);
       lastAt = Date.now();
       let text = '';
-      try {
-        text = await engine(job.it);
-      } catch (e) {
+      let lastErr = null;
+      if (!job.it.body) {
+        try { job.it.body = await articleText(job.it.url); } catch {}
+      }
+      for (let attempt = 0; attempt < 3 && !text; attempt++) {
+        try {
+          text = await engine(job.it);
+        } catch (e) {
+          lastErr = e;
+          if (e.waitMs) lastAt = Date.now() + Math.max(0, e.waitMs - GAP_MS);
+          const transient = /HTTP (429|500|502|503|504)|timeout|fetch failed|network/i.test(String(e.message || ''));
+          if (attempt < 2 && transient) { await sleep(4000 + attempt * 4000); continue; }
+          break;
+        }
+      }
+      if (!text) {
         stats.failed++;
-        if (e.waitMs) lastAt = Date.now() + Math.max(0, e.waitMs - GAP_MS);
-        console.warn('[summary] ' + e.message);
+        console.warn('[summary] ' + (lastErr && lastErr.message ? lastErr.message : 'فشل'));
         continue;
       }
       const ok = valid(text);
