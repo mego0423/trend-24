@@ -161,6 +161,10 @@ const server = http.createServer(async (req, res) => {
         }
       }
       if (!it) return send(res, 404, renderArticleMissing(cfg), 'text/html', req);
+      if (!it.art) {
+        const rec = summary.get(id);
+        if (rec && rec.x) { it = Object.assign({}, it, { art: rec.x }); pending = false; }
+      }
       const body = Object.assign({}, it, { art: it.art || summary.fallback(it) });
       return send(res, 200, renderArticle(body, cfg, { pending }), 'text/html', req, { 'cache-control': 'public, max-age=120' });
     }

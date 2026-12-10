@@ -15,7 +15,9 @@ function itemId(url) {
 }
 
 const ENGINE = String(process.env.SUMMARY_ENGINE || 'auto').toLowerCase();
-const GAP_MS = Math.max(5000, Number(process.env.SUMMARY_GAP_MS || 46000));
+const usingGemini = () => ENGINE === 'gemini' || (ENGINE === 'auto' && !!process.env.GEMINI_API_KEY);
+// الموديل المجاني على جوجل بيستحمل معدل أعلى بكتير من الـ endpoint المجهول
+const GAP_MS = Math.max(3000, Number(process.env.SUMMARY_GAP_MS || 0) || (usingGemini() ? 6000 : 46000));
 const MAX_QUEUE = Math.max(1, Number(process.env.SUMMARY_MAX_QUEUE || 60));
 const KEEP_DAYS = Math.max(1, Number(process.env.ARTICLE_KEEP_DAYS || 21));
 
@@ -291,5 +293,5 @@ function decorate(data) {
 
 module.exports = {
   itemId, decorate, get, recent, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,
-  engineName: () => (ENGINE === 'gemini' || (ENGINE === 'auto' && process.env.GEMINI_API_KEY) ? 'gemini' : 'pollinations'),
+  engineName: () => (usingGemini() ? 'gemini' : 'pollinations'),
 };
