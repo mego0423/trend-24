@@ -1,5 +1,6 @@
 'use strict';
 const { isExplicit } = require('./filter');
+const images = require('./images');
 
 const itemKey = (kind, title) => kind + '|' + String(title || '').trim();
 
@@ -107,12 +108,12 @@ function newsHook(n) {
 }
 
 function trendCard(it, big) {
-  const img = it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
+  const img = it.image || images.fallbackArt(it.title);
   const rel = it.news && it.news[0];
   if (big) {
     return `<a class="lcard" href="${esc(it.url)}" target="_blank" rel="noopener">
       <span class="rankchip">${it.rank}</span>
-      ${img || '<div class="noimg"></div>'}
+      ${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg"></div>'}
       <div class="lbody">
         <h3>${esc(it.title)}</h3>
         <p class="hook">${esc(trendHook(it))}</p>
@@ -123,19 +124,24 @@ function trendCard(it, big) {
     </a>`;
   }
   return `<a class="scard" href="${esc(it.url)}" target="_blank" rel="noopener">
-    ${img || '<div class="noimg sm"></div>'}
+    <img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">
     <div class="sbody"><h4>${esc(it.title)}</h4>
+      <p class="hook">${esc(clip(trendHook(it), 96))}</p>
       <div class="lmeta"><span class="rankmini">#${it.rank}</span><span class="heat">${esc(it.trafficLabel || '')}</span>
         <span class="wa sm" role="button" tabindex="0" data-share="${esc(shareUrl(it.title))}">شير</span></div></div>
   </a>`;
 }
 
 function trendRow(it) {
-  return `<li class="row">
-    <span class="n">${it.rank}</span>
-    <a class="t" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>
-    <span class="m">${esc(it.trafficLabel || '')}</span>
-    <span class="wa sm" role="button" tabindex="0" data-share="${esc(shareUrl(it.title))}">شير</span>
+  const img = it.image || images.fallbackArt(it.title);
+  return `<li class="trow">
+    <img class="thumb" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">
+    <div class="nbody">
+      <a class="nt" href="${esc(it.url)}" target="_blank" rel="noopener"><span class="trank">${it.rank}</span> ${esc(it.title)}</a>
+      <p class="nhook">${esc(clip(trendHook(it), 96))}</p>
+      <span class="nmeta"><span class="badge">${esc(it.trafficLabel || 'ترند')} بحث</span>
+        <span class="wa sm" role="button" tabindex="0" data-share="${esc(shareUrl(it.title))}">شير</span></span>
+    </div>
   </li>`;
 }
 
@@ -150,21 +156,36 @@ function newsItem(n) {
   </li>`;
 }
 
+function firstSentence(t) {
+  const s = String(t || '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  const m = s.match(/^.+?[.!؟?](?=\s|$)/);
+  return (m ? m[0] : s).trim();
+}
+
 function socialItem(n) {
-  const hook = n.news && n.news[0] ? clip(n.news[0].title, 96) : '';
-  return `<li class="nrow">
+  const newsTitle = n.news && n.news[0] ? n.news[0].title : '';
+  const line = firstSentence(n.art) || firstSentence(n.summary) || newsTitle || firstSentence(n.template);
+  const img = n.image || images.fallbackArt(n.title);
+  const sub = clip(line, 100);
+  return `<li class="trow">
+    <img class="thumb" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">
     <div class="nbody">
-      <a class="nt" href="${n.id ? '/n/' + n.id : esc(n.url)}"${n.id ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
-      ${hook ? `<p class="nhook">${esc(hook)}</p>` : ''}
+      <a class="nt" href="${n.id ? '/n/' + n.id : esc(n.url)}"${n.id ? '' : ' target="_blank" rel="noopener"'}><span class="trank">${n.rank}</span> ${esc(n.title)}</a>
+      <p class="nhook">${esc(sub)}</p>
       <span class="nmeta"><span class="badge">إكس</span>${n.tweetsLabel ? '<span class="tm">' + esc(n.tweetsLabel) + ' تغريدة</span>' : ''}<a class="tm" href="${esc(n.url)}" target="_blank" rel="noopener">شوف على إكس</a></span>
     </div>
   </li>`;
 }
 
 function fbItem(n) {
-  return `<li class="nrow">
+  const img = n.image || images.fallbackArt(n.title);
+  const line = firstSentence(n.summary) || firstSentence(n.template) || n.title;
+  return `<li class="trow">
+    <img class="thumb" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">
     <div class="nbody">
       <a class="nt" href="${n.id ? '/n/' + n.id : esc(n.url)}"${n.id ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
+      <p class="nhook">${esc(clip(line, 100))}</p>
       <span class="nmeta"><span class="badge">فيسبوك</span>${n.engagementLabel ? '<span class="tm">' + esc(n.engagementLabel) + '</span>' : ''}<a class="tm" href="${esc(n.url)}" target="_blank" rel="noopener">شوف البوست</a></span>
     </div>
   </li>`;
@@ -332,7 +353,7 @@ img{max-width:100%}
 .rankchip{position:absolute;inset-inline-start:10px;top:10px;background:var(--hot);color:#fff;font-weight:800;font-size:12px;border-radius:8px;padding:2px 9px}
 .noimg{height:240px;background:linear-gradient(135deg,#eef1f5,#f7f8fa)}
 .scards{display:grid;grid-template-columns:1fr;grid-auto-rows:1fr;gap:12px}
-@media(max-width:700px){.scards{grid-template-columns:1fr}.scard img{width:92px;min-height:72px}.scard h4{font-size:15px;line-height:1.5}#sec-social .nt{font-size:15px}#sec-social .nhook{font-size:13px}}
+@media(max-width:700px){.scards{grid-template-columns:1fr}.scard img{width:104px;min-height:84px}.scard h4{font-size:16px;line-height:1.5}.scard .hook{font-size:13.5px}#sec-social .nt{font-size:15px}#sec-social .nhook{font-size:13px}}
 .scard{display:flex;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--card);min-width:0;align-items:stretch}
 .scard img{width:96px;height:100%;min-height:66px;object-fit:cover;border-radius:9px;flex:0 0 auto;background:var(--bg2)}
 .noimg.sm{width:96px;min-height:66px;border-radius:9px;flex:0 0 auto;background:linear-gradient(135deg,#eef1f5,#f7f8fa)}
@@ -349,6 +370,13 @@ img{max-width:100%}
 .row .m{flex:0 0 auto;font-size:11px;color:var(--dim)}
 .nrow{display:flex;gap:10px;padding:10px 12px;border-top:1px solid var(--line);align-items:flex-start}
 .nrow:first-child{border-top:0}
+.trow{display:flex;gap:10px;padding:11px 12px;border-top:1px solid var(--line);align-items:flex-start}
+.trow:first-child{border-top:0}
+.trow .thumb{width:84px;height:64px}
+.trow .nt{font-size:14.5px;line-height:1.5}
+.trow .nhook{font-size:12.5px;-webkit-line-clamp:2}
+.trank{display:inline-block;min-width:19px;height:19px;line-height:19px;text-align:center;border-radius:6px;background:var(--hot);color:#fff;font-size:11.5px;font-weight:800;margin-inline-end:4px;vertical-align:1px}
+@media(max-width:700px){.trow .thumb{width:92px;height:70px}.trow .nt{font-size:15.5px}.trow .nhook{font-size:13.5px}}
 .thumb{width:74px;height:54px;object-fit:cover;border-radius:9px;flex:0 0 auto;background:var(--bg2)}
 .thumb.empty{display:block;background:linear-gradient(135deg,#eef1f5,#f7f8fa)}
 .nbody{min-width:0;flex:1}

@@ -1,6 +1,7 @@
 'use strict';
 const { parseFeed, blocks, tag, attr } = require('./parse');
 const fixtures = require('./fixtures');
+const images = require('./images');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36';
 
@@ -426,6 +427,21 @@ async function collect() {
       template: p.message.slice(0, 420) + (label ? ' — ' + label + ' على صفحة ترند ٢٤ على فيسبوك.' : ''),
     };
   });
+
+  // صور صفوف الترند: كل ترند بيجيب صورة من الخبر اللي بيتكلم عنه
+  await timed('صور الترند', async () => {
+    const rows = [].concat(
+      egypt,
+      social,
+      facebook,
+      arabLists.reduce((a, c) => a.concat(c.trends.slice(0, 3)), []),
+      worldLists.reduce((a, c) => a.concat(c.trends.slice(0, 3)), []),
+    );
+    const job = images.fill(rows, { limit: 44, concurrency: 8 });
+    const cap = new Promise((r) => setTimeout(() => r('timeout'), 12000));
+    const got = await Promise.race([job, cap]);
+    return { length: got === 'timeout' ? 0 : got };
+  }, 0);
 
   return {
     updatedAt: Date.now(),
