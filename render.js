@@ -60,14 +60,16 @@ function prepare(data, cfg) {
   const world = (data.world || []).map((c) => Object.assign({}, c, {
     trends: rerank(c.trends.filter((it) => trendOk('world', it))),
   })).filter((c) => c.trends.length);
-  const news = (data.news || []).filter((n) => allow('news', n.title, n.source));
-  const social = (data.social || []).filter((n) => allow('social', n.title, n.source));
-  const facebook = (data.facebook || []).filter((n) => allow('facebook', n.title, n.source));
-  const worldNews = (data.worldNews || []).filter((n) => allow('worldnews', n.title, n.source));
+  // قاعدة أحمد: مفيش نشر خبر من غير تفسيره. أي خبر لسه ملخصه مش جاهز مش بيتعرض خالص
+  const ready = (arr) => (arr || []).filter((n) => n && n.art && String(n.art).trim());
+  const news = ready((data.news || []).filter((n) => allow('news', n.title, n.source)));
+  const social = ready((data.social || []).filter((n) => allow('social', n.title, n.source)));
+  const facebook = ready((data.facebook || []).filter((n) => allow('facebook', n.title, n.source)));
+  const worldNews = ready((data.worldNews || []).filter((n) => allow('worldnews', n.title, n.source)));
   const wiki = (data.wiki || []).filter((w) => allow('wiki', w.title, 'ويكيبيديا العربية'));
   const gamesTop = ((data.games && data.games.top) || []).filter((g) => allow('game', g.title, 'ستيم'))
     .map((g, i) => Object.assign({}, g, { rank: i + 1 }));
-  const gameNews = ((data.games && data.games.news) || []).filter((n) => allow('gamenews', n.title, n.source));
+  const gameNews = ready(((data.games && data.games.news) || []).filter((n) => allow('gamenews', n.title, n.source)));
 
   return {
     updatedAt: data.updatedAt, sections: sec,
@@ -120,8 +122,8 @@ function trendCard(it, big) {
   const img = it.image || images.fallbackArt(it.title);
   const rel = it.news && it.news[0];
   // الترند اللي ليه صفحة عندنا بيفتح على الشرح الكامل، وغيره بيروح للمصدر بره
-  const href = it.id ? '/n/' + it.id : it.url;
-  const ext = it.id ? '' : ' target="_blank" rel="noopener"';
+  const href = (it.id && it.art) ? '/n/' + it.id : it.url;
+  const ext = (it.id && it.art) ? '' : ' target="_blank" rel="noopener"';
   if (big) {
     return `<a class="lcard" href="${esc(href)}"${ext}>
       <span class="rankchip">${it.rank}</span>
@@ -146,8 +148,8 @@ function trendCard(it, big) {
 
 function trendRow(it) {
   const img = it.image || images.fallbackArt(it.title);
-  const href = it.id ? '/n/' + it.id : it.url;
-  const ext = it.id ? '' : ' target="_blank" rel="noopener"';
+  const href = (it.id && it.art) ? '/n/' + it.id : it.url;
+  const ext = (it.id && it.art) ? '' : ' target="_blank" rel="noopener"';
   return `<li class="trow">
     <img class="thumb" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">
     <div class="nbody">
@@ -664,7 +666,7 @@ ${ADSENSE}
       <div class="wt2">الأكثر قراءة على ويكيبيديا</div>
       <div class="wbody"><div class="wiki">${d.wiki.slice(0, 8).map((w) => `
         <a class="witem" href="${esc(w.url)}" target="_blank" rel="noopener">
-          <img src="${esc(w.image || images.fallbackArt(w.title))}" alt="" referrerpolicy="no-referrer">
+          <img src="${esc(w.image || images.fallbackArt(w.title))}" alt="" loading="lazy" referrerpolicy="no-referrer">
           <span class="wt">${esc(w.title)}<span class="wv">${short(w.views)} قراءة</span></span>
         </a>`).join('')}</div></div>
     </div>` : ''}
@@ -1115,7 +1117,6 @@ ${ADSENSE}
   ${img ? `<img class="artimg" src="${esc(img)}" alt="" loading="eager" referrerpolicy="no-referrer">
   <p class="artcredit">الصورة من ${esc(it.source || 'المصدر')}</p>` : ''}
 
-  ${opts.pending ? '<span class="artpending">الملخص الكامل بيتكتب دلوقت — الصفحة بتتحدّث لوحدها</span>' : ''}
   <div class="artbody">${bodyHtml}</div>
 
   ${relNews.length ? `<div class="artrel"><h2>عناوين الأخبار اللي اتكتب التفسير منها</h2><ul>${relNews.map((n) => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener nofollow">${esc(n.title)}</a><span>${esc(n.source || 'المصدر')}</span></li>`).join('')}</ul></div>` : ''}
