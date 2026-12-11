@@ -40,6 +40,18 @@ const SYS = [
   '- "مليون و٧٠٠ ألف مسافر في مطار شانغي اتسربت بياناتهم. المطار طلع تحذير للمسافرين من مكالمات وإيميلات نصب، وطلب منهم ياخدوا بالهم."',
 ].join('\n');
 
+const SYS_TREND = [
+  'انت محرر في موقع ترند ٢٤ المصري، وبتكتب تفسير قصير ليه كلمة معينة داخلة الترند دلوقت في بلد معين.',
+  'القواعد:',
+  '١. اكتب ٢ لـ ٣ جمل بالمصري العادي تشرح السبب اللي ورا الترند: إيه الخبر أو الحدث أو النقاش اللي خلّى الناس تدور على الكلمة دي.',
+  '٢. استخدم بس الحقائق اللي في العناوين المرتبطة اللي تحت. ممنوع تخترع أرقام أو أسماء أو نتايج أو تفاصيل مش موجودة فيهم.',
+  '٣. سمّي المصدر مرة واحدة بشكل طبيعي (مثلاً: حسب الجزيرة، أو اللي نشره اليوم السابع) من غير ما تنسخ عنوانه حرفيًا.',
+  '٤. ممنوع تبدأ بجملة عامة زي "الكلمة دي من أكتر الكلمات بحثًا" أو "الناس بتدور عليها" — ادخل في السبب على طول.',
+  '٥. لو المادة قليلة اكتب جملة أو جملتين بس، ومتقولش أي حاجة مالهاش سند في العناوين.',
+  '٦. ممنوع هاشتاج أو إيموجي أو سؤال بلاغي، وممنوع نسخ صياغة المصدر (متاخدش أكتر من ٣ كلمات ورا بعض حرفيًا).',
+  '٧. اكتب النص بس، من غير عنوان ولا مقدمة ولا كلمة "التفسير".',
+].join('\n');
+
 function stripHtml(html) {
   return String(html || '')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -96,13 +108,29 @@ function userMsg(it) {
   return parts.join('\n');
 }
 
+function trendMsg(it) {
+  const parts = ['الكلمة اللي داخلة الترند: ' + String(it.title || '').trim()];
+  if (it.countryName) parts.push('البلد: ' + it.countryName);
+  if (it.trafficLabel) parts.push('حجم البحث: ' + it.trafficLabel + ' بحث');
+  const news = (it.news || []).filter((n) => n && n.title);
+  if (news.length) {
+    parts.push('عناوين أخبار مرتبطة بالكلمة:');
+    news.slice(0, 3).forEach((n, i) => parts.push((i + 1) + '. ' + String(n.title).trim() + ' — المصدر: ' + (n.source || 'خبر')));
+  }
+  parts.push('اكتب التفسير العربي دلوقت.');
+  return parts.join('\n');
+}
+
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
 /* ---------- المحركات ---------- */
-async function callPollinations(it) {
+async function callPollinations(it, kind) {
   const body = {
     model: process.env.SUMMARY_MODEL || 'openai-fast',
-    messages: [{ role: 'system', content: SYS }, { role: 'user', content: userMsg(it) }],
+    messages: [
+      { role: 'system', content: kind === 'trend' ? SYS_TREND : SYS },
+      { role: 'user', content: kind === 'trend' ? trendMsg(it) : userMsg(it) },
+    ],
     temperature: 0.8,
     max_tokens: 420,
   };
@@ -125,7 +153,7 @@ async function callPollinations(it) {
   return c;
 }
 
-async function callGemini(it) {
+async function callGemini(it, kind) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('gemini: مفيش مفتاح');
   const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
@@ -133,8 +161,8 @@ async function callGemini(it) {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYS }] },
-      contents: [{ role: 'user', parts: [{ text: userMsg(it) }] }],
+      systemInstruction: { parts: [{ text: kind === 'trend' ? SYS_TREND : SYS }] },
+      contents: [{ role: 'user', parts: [{ text: kind === 'trend' ? trendMsg(it) : userMsg(it) }] }],
       generationConfig: { temperature: 0.85, maxOutputTokens: 600 },
     }),
     signal: AbortSignal.timeout(40000),
@@ -149,9 +177,9 @@ async function callGemini(it) {
   return c;
 }
 
-function engine(it) {
-  if (ENGINE === 'gemini' || (ENGINE === 'auto' && process.env.GEMINI_API_KEY)) return callGemini(it);
-  return callPollinations(it);
+function engine(it, kind) {
+  if (ENGINE === 'gemini' || (ENGINE === 'auto' && process.env.GEMINI_API_KEY)) return callGemini(it, kind);
+  return callPollinations(it, kind);
 }
 
 /* ---------- تنضيف وفحص ---------- */
@@ -182,6 +210,15 @@ function valid(text) {
 function fallback(it) {
   const ex = String(it.summary || '').replace(/\s+/g, ' ').trim();
   const src = it.source || 'المصدر';
+  if (it.section === 'trend') {
+    const rel = (it.news || []).filter((n) => n && n.title);
+    if (rel.length) {
+      const relTitle = String(rel[0].title).trim().replace(/[.،,\s]+$/, '');
+      return 'الكلمة دي داخلة ترند ' + (it.countryName || 'مصر') + ' النهاردة، وأقرب خبر ليها: ' +
+        relTitle + ' — ' + (rel[0].source || 'المصدر') + '. التفسير الكامل بيتكتب دلوقت.';
+    }
+    return 'الكلمة دي داخلة ترند ' + (it.countryName || 'مصر') + ' النهاردة، ولسه مفيش خبر مرتبط بيها عندنا.';
+  }
   if (!ex) return 'الخبر ده لسه واصل من ' + src + '، والملخص الكامل بيتجهز. التفاصيل من المصدر تحت.';
   const end = /[.!؟…]$/.test(ex) ? '' : '.';
   return ex + end + ' التفاصيل الكاملة من ' + src + ' تحت.';
@@ -287,13 +324,20 @@ let busy = false;
 let lastAt = 0;
 const stats = { done: 0, failed: 0, queued: 0 };
 
-function enqueue(it, section) {
+function enqueue(it, section, kind) {
   const id = it.id || itemId(it.url);
   const have = map.get(id);
   if (have && have.x && (have.v || 0) >= PROMPT_VERSION) return;
   if (queued.has(id) || queue.length >= MAX_QUEUE) return;
   queued.add(id);
-  queue.push({ id, section, it: { title: it.title, summary: it.summary, source: it.source, url: it.url, image: it.image, publishedAt: it.publishedAt, body: it.body } });
+  queue.push({
+    id, section, kind: kind || 'news',
+    it: {
+      title: it.title, summary: it.summary, source: it.source, url: it.url, image: it.image,
+      publishedAt: it.publishedAt, body: it.body, news: it.news, countryName: it.countryName,
+      trafficLabel: it.trafficLabel, section: section || it.section,
+    },
+  });
   stats.queued = queue.length;
 }
 
@@ -314,7 +358,7 @@ async function pump() {
       }
       for (let attempt = 0; attempt < 3 && !text; attempt++) {
         try {
-          text = await engine(job.it);
+          text = await engine(job.it, job.kind);
         } catch (e) {
           lastErr = e;
           if (e.waitMs) lastAt = Date.now() + Math.max(0, e.waitMs - GAP_MS);
@@ -369,7 +413,39 @@ function decorate(data) {
   return data;
 }
 
+/* ---------- تفسير الترند: ليه الكلمة داخلة الترند، وإيه اللي وراها ---------- */
+// بنكتب لكل ترند سطرين أو تلاتة بالعربي من مادة الأخبار المرتبطة بيه (مش نسخ عنوان)،
+// وكل تفسير بيتحفظ في الأرشيف وبيبقى ليه صفحة على الموقع فيها المصدر.
+const TREND_PER_COUNTRY = Math.max(1, Number(process.env.TREND_SUMMARY_PER_COUNTRY || 3));
+
+function decorateTrends(data) {
+  const seen = new Set();
+  const walk = (arr, country, limit) => {
+    (arr || []).slice(0, limit).forEach((it) => {
+      if (!it || !it.title) return;
+      const key = String(country || '') + '|' + String(it.title).trim();
+      if (seen.has(key)) return;
+      seen.add(key);
+      it.countryName = it.countryName || country;
+      it.section = 'trend';
+      it.id = itemId('trend:' + String(country || '') + ':' + String(it.title).trim());
+      const news = (it.news || []).filter((n) => n && n.title);
+      if (!it.source && news.length) it.source = news[0].source || 'خبر';
+      const rec = map.get(it.id);
+      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION) { it.art = rec.x; return; }
+      // مفيش مادة حقيقية عن الترند: بنسيب السطر الأمين بدل تفسير مخترع
+      if (!news.length) return;
+      enqueue(it, 'trend', 'trend');
+    });
+  };
+  walk(data.egypt, 'مصر', 10);
+  (data.arab || []).forEach((c) => walk(c.trends, c.name, TREND_PER_COUNTRY));
+  (data.world || []).forEach((c) => walk(c.trends, c.name, TREND_PER_COUNTRY));
+  pump().catch(() => {});
+  return data;
+}
+
 module.exports = {
-  PROMPT_VERSION, itemId, decorate, get, recent, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,
+  PROMPT_VERSION, itemId, decorate, decorateTrends, get, recent, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,
   engineName: () => (usingGemini() ? 'gemini' : 'pollinations'),
 };
