@@ -156,23 +156,16 @@ const server = http.createServer(async (req, res) => {
       );
       const live = [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || [], v.facebook || [], trendItems).find((x) => x && x.id === id);
       let it = null;
-      let pending = false;
-      if (live) {
-        it = live;
-        pending = !live.art;
-      } else {
+      if (live && live.art) it = live;
+      else {
         const rec = summary.get(id);
-        if (rec && summary.visible(rec, cfg)) {
+        if (rec && rec.x && summary.visible(rec, cfg)) {
           it = { id: rec.id, title: rec.t, url: rec.u, source: rec.s, image: rec.i, publishedAt: rec.p, section: rec.sec, art: rec.x };
         }
       }
-      if (!it) return send(res, 404, renderArticleMissing(cfg), 'text/html', req);
-      if (!it.art) {
-        const rec = summary.get(id);
-        if (rec && rec.x && (rec.v || 0) >= summary.PROMPT_VERSION) { it = Object.assign({}, it, { art: rec.x }); pending = false; }
-      }
-      const body = Object.assign({}, it, { art: it.art || summary.fallback(it) });
-      return send(res, 200, renderArticle(body, cfg, { pending }), 'text/html', req, { 'cache-control': 'public, max-age=120' });
+      // مفيش نشر من غير تفسير: الصفحة مش بتظهر غير لما النص يكون مكتوب وجاهز
+      if (!it || !it.art) return send(res, 404, renderArticleMissing(cfg), 'text/html', req);
+      return send(res, 200, renderArticle(it, cfg), 'text/html', req, { 'cache-control': 'public, max-age=120' });
     }
 
     if (path === '/privacy') {
