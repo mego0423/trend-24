@@ -166,7 +166,7 @@ function newsItem(n) {
     ${n.image ? `<img class="thumb" src="${esc(n.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="thumb empty"></span>'}
     <div class="nbody">
       <a class="nt" href="${n.id && n.art ? '/n/' + n.id : esc(n.url)}"${n.id && n.art ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
-      ${newsHook(n) ? `<p class="nhook">${esc(newsHook(n))}</p>` : ''}
+      ${(newsHook(n) || firstSentence(n.art)) ? `<p class="nhook">${esc(newsHook(n) || firstSentence(n.art))}</p>` : ''}
       <span class="nmeta"><span class="badge">${esc(n.source)}</span>${n.publishedAt ? '<span class="tm">' + ago(n.publishedAt) + '</span>' : ''}</span>
     </div>
   </li>`;
