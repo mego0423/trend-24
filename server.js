@@ -3,7 +3,7 @@ const http = require('http');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const { collect } = require('./collect');
-const { renderPage, renderPrivacy, renderArticle, renderArticleMissing, prepare, matchesSection } = require('./render');
+const { renderPage, renderPrivacy, renderAbout, renderArticle, renderArticleMissing, prepare, matchesSection } = require('./render');
 const summary = require('./summary');
 const { loginPage, dashboard } = require('./admin');
 const store = require('./store');
@@ -19,6 +19,7 @@ async function refresh() {
   try {
     const data = await collect();
     summary.decorate(data);
+    summary.decorateTrends(data);
     data.updatedAt = Date.now();
     state.data = data;
     state.at = Date.now();
@@ -148,7 +149,12 @@ const server = http.createServer(async (req, res) => {
       const d = state.data;
       if (!d) return send(res, 200, LOADING, 'text/html', req);
       const v = prepare(d, cfg);
-      const live = [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || [], v.facebook || []).find((x) => x && x.id === id);
+      const trendItems = [].concat(
+        v.egypt || [],
+        (v.arab || []).reduce((a, c) => a.concat(c.trends || []), []),
+        (v.world || []).reduce((a, c) => a.concat(c.trends || []), []),
+      );
+      const live = [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || [], v.facebook || [], trendItems).find((x) => x && x.id === id);
       let it = null;
       let pending = false;
       if (live) {
@@ -171,6 +177,10 @@ const server = http.createServer(async (req, res) => {
 
     if (path === '/privacy') {
       return send(res, 200, renderPrivacy(store.load()), 'text/html', req, { 'cache-control': 'public, max-age=3600' });
+    }
+
+    if (path === '/about') {
+      return send(res, 200, renderAbout(store.load()), 'text/html', req, { 'cache-control': 'public, max-age=3600' });
     }
 
     if (path === '/matches') {
@@ -206,7 +216,12 @@ const server = http.createServer(async (req, res) => {
       try {
         if (state.data) {
           const v = prepare(state.data, cfg);
-          [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || [], v.facebook || []).forEach((x) => {
+          const trendPages = [].concat(
+            v.egypt || [],
+            (v.arab || []).reduce((a, c) => a.concat(c.trends || []), []),
+            (v.world || []).reduce((a, c) => a.concat(c.trends || []), []),
+          );
+          [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || [], v.facebook || [], trendPages).forEach((x) => {
             if (!x || !x.id || seen.has(x.id)) return;
             seen.add(x.id);
             rows.push('  <url><loc>' + base + '/n/' + x.id + '</loc><changefreq>hourly</changefreq><priority>0.7</priority></url>');
