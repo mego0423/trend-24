@@ -459,11 +459,12 @@ function decorateTrends(data) {
       seen.add(key);
       it.countryName = it.countryName || country;
       it.section = 'trend';
+      // كلمة الترند لازم تكون كلمة فعلية: حرف واحد أو رمز مش ترند يستاهل صفحة،
+      // فبنسيبه بلينكه الخارجي من غير صفحة عندنا
+      if (junkTrend(it.title)) { delete it.id; return; }
       it.id = itemId('trend:' + String(country || '') + ':' + String(it.title).trim());
       const news = (it.news || []).filter((n) => n && n.title);
       if (!it.source && news.length) it.source = news[0].source || 'خبر';
-      // كلمة الترند لازم تكون كلمة فعلية: حرف واحد أو رمز مش ترند يستاهل صفحة
-      if (junkTrend(it.title)) return;
       const rec = map.get(it.id);
       if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it)) { it.art = rec.x; return; }
       // مفيش مادة حقيقية عن الترند: بنسيب السطر الأمين بدل تفسير مخترع
