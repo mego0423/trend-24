@@ -215,7 +215,7 @@ const server = http.createServer(async (req, res) => {
             (v.world || []).reduce((a, c) => a.concat(c.trends || []), []),
           );
           [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || [], v.facebook || [], trendPages).forEach((x) => {
-            if (!x || !x.id || seen.has(x.id)) return;
+            if (!x || !x.id || !x.art || !String(x.art).trim() || seen.has(x.id)) return;
             seen.add(x.id);
             rows.push('  <url><loc>' + base + '/n/' + x.id + '</loc><changefreq>hourly</changefreq><priority>0.7</priority></url>');
           });

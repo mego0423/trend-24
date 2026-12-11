@@ -165,7 +165,7 @@ function newsItem(n) {
   return `<li class="nrow">
     ${n.image ? `<img class="thumb" src="${esc(n.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="thumb empty"></span>'}
     <div class="nbody">
-      <a class="nt" href="${n.id ? '/n/' + n.id : esc(n.url)}"${n.id ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
+      <a class="nt" href="${n.id && n.art ? '/n/' + n.id : esc(n.url)}"${n.id && n.art ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
       ${newsHook(n) ? `<p class="nhook">${esc(newsHook(n))}</p>` : ''}
       <span class="nmeta"><span class="badge">${esc(n.source)}</span>${n.publishedAt ? '<span class="tm">' + ago(n.publishedAt) + '</span>' : ''}</span>
     </div>
@@ -187,7 +187,7 @@ function socialItem(n) {
   return `<li class="trow">
     <img class="thumb" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">
     <div class="nbody">
-      <a class="nt" href="${n.id ? '/n/' + n.id : esc(n.url)}"${n.id ? '' : ' target="_blank" rel="noopener"'}><span class="trank">${n.rank}</span> ${esc(n.title)}</a>
+      <a class="nt" href="${n.id && n.art ? '/n/' + n.id : esc(n.url)}"${n.id && n.art ? '' : ' target="_blank" rel="noopener"'}><span class="trank">${n.rank}</span> ${esc(n.title)}</a>
       <p class="nhook">${esc(sub)}</p>
       <span class="nmeta"><span class="badge">إكس</span>${n.tweetsLabel ? '<span class="tm">' + esc(n.tweetsLabel) + ' تغريدة</span>' : ''}<a class="tm" href="${esc(n.url)}" target="_blank" rel="noopener">شوف على إكس</a></span>
     </div>
@@ -200,7 +200,7 @@ function fbItem(n) {
   return `<li class="trow">
     <img class="thumb" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">
     <div class="nbody">
-      <a class="nt" href="${n.id ? '/n/' + n.id : esc(n.url)}"${n.id ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
+      <a class="nt" href="${n.id && n.art ? '/n/' + n.id : esc(n.url)}"${n.id && n.art ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
       <p class="nhook">${esc(clip(line, 100))}</p>
       <span class="nmeta"><span class="badge">فيسبوك</span>${n.engagementLabel ? '<span class="tm">' + esc(n.engagementLabel) + '</span>' : ''}<a class="tm" href="${esc(n.url)}" target="_blank" rel="noopener">شوف البوست</a></span>
     </div>

@@ -425,6 +425,30 @@ function decorate(data) {
   touch(data.social, 'social');
   touch(data.facebook, 'facebook');
   pump().catch(() => {});
+
+  // قاعدة أحمد: مفيش خبر يتنشر من غير تفسيره المكتوب.
+  // اللي تفسيره لسه بيتكتب مبيظهرش في الرئيسية ومش بياخد صفحة، وبنكمّل المكان
+  // بأحدث أخبار من الأرشيف عندها تفسير كامل (آخر ٢٤ ساعة بس عشان ميبقاش قديم).
+  const publishable = (arr, section, min) => {
+    const list = (arr || []).filter((it) => it && it.art && String(it.art).trim());
+    const have = new Set(list.map((it) => it.id));
+    if (list.length >= min) return list;
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const pad = recent(120).filter((r) => r && r.id && r.x && String(r.x).trim() &&
+      r.sec === section && !have.has(r.id) && (r.at || 0) >= dayAgo);
+    pad.slice(0, min - list.length).forEach((r) => {
+      have.add(r.id);
+      list.push({
+        id: r.id, title: r.t, url: r.u, source: r.s, image: r.i || '',
+        publishedAt: r.p || r.at, section, art: r.x, fromArchive: true,
+      });
+    });
+    return list;
+  };
+  data.news = publishable(data.news, 'news', 16);
+  data.worldNews = publishable(data.worldNews, 'worldnews', 6);
+  if (data.games) data.games.news = publishable(data.games.news, 'games', 6);
+  data.facebook = publishable(data.facebook, 'facebook', 0);
   return data;
 }
 
@@ -483,7 +507,8 @@ function decorateTrends(data) {
         return;
       }
       const rec = map.get(it.id);
-      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it)) { it.art = rec.x; return; }
+      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it)) { it.art = rec.x; it.ready = true; return; }
+      it.ready = false;
       // مفيش مادة حقيقية عن الترند: بنسيب السطر الأمين بدل تفسير مخترع
       if (!news.length) return;
       enqueue(it, 'trend', 'trend');
