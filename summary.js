@@ -155,10 +155,13 @@ async function callPollinations(it, kind) {
   const err = j && j.error;
   if (err) {
     const m = /retry after (\d+)\s*s/i.exec(String(err.message || ''));
+    pollinations429++;
+    if (pollinations429 >= 2) pollinationsBlockedUntil = Date.now() + 10 * 60 * 1000;
     throw Object.assign(new Error('pollinations: ' + (err.code || 'error')), { waitMs: m ? Number(m[1]) * 1000 : 45000 });
   }
   const c = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
   if (!c) throw new Error('pollinations: رد فاضي');
+  pollinations429 = 0;
   return c;
 }
 
@@ -200,7 +203,11 @@ async function callGemini(it, kind) {
 let gemini429 = 0;
 let geminiBlockedUntil = 0;
 const GEMINI_COOLDOWN_MS = 30 * 60 * 1000;
+let pollinations429 = 0;
+let pollinationsBlockedUntil = 0;
 function geminiDown() { return Date.now() < geminiBlockedUntil; }
+function pollinationsDown() { return Date.now() < pollinationsBlockedUntil; }
+function enginesDown() { return geminiDown() && pollinationsDown(); }
 function engine(it, kind) {
   const wantsGemini = ENGINE === 'gemini' || (ENGINE === 'auto' && !!process.env.GEMINI_API_KEY);
   if (wantsGemini && !geminiDown()) return callGemini(it, kind);
@@ -372,6 +379,11 @@ async function pump() {
   busy = true;
   try {
     while (queue.length) {
+      if (enginesDown()) {
+        // المحركين وصلوا حدهم: بنوقف لحد الدورة الجاية بدل ما نضرب الطلبات على الفاضي
+        console.warn('[summary] المحركين وصلوا حدهم — وقف مؤقت، ' + queue.length + ' ملخص مستني');
+        break;
+      }
       const gapMs = (ENGINE === 'gemini' || (ENGINE === 'auto' && process.env.GEMINI_API_KEY)) && !geminiDown() ? GAP_MS : 20000;
       const gap = Math.max(0, gapMs - (Date.now() - lastAt));
       if (gap) await sleep(gap);
