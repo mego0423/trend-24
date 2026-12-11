@@ -23,6 +23,11 @@ const KEEP_DAYS = Math.max(1, Number(process.env.ARTICLE_KEEP_DAYS || 21));
 // رقم نسخة البرومبت: لو اتغير، الملخصات القديمة بتتكتب تاني بالنسخة الجديدة
 const PROMPT_VERSION = 2;
 
+// تفسيرات كتبناها بإيدينا: editorial.json (id الخبر/الترند -> النص). بتتقدم على أي نص مولد،
+// وبنستخدمها عشان مفيش صفحة تتنشر من غير تفسير جاهز.
+let EDITORIAL = {};
+try { EDITORIAL = require('./editorial.json'); } catch (e) { EDITORIAL = {}; }
+
 const SYS = [
   'انت محرر أخبار مصري في موقع ترند ٢٤، وبتكتب لجمهور مصري على السوشيال ميديا.',
   'اكتب ملخص للخبر من ٣ لـ ٤ جمل بالمصري العادي: زي ما حد بيحكي لصاحبه، مش فصحى جرنال ومش عامية زيادة.',
@@ -217,7 +222,7 @@ function fallback(it) {
     if (rel.length) {
       const relTitle = String(rel[0].title).trim().replace(/[.،,\s]+$/, '');
       return 'الكلمة دي داخلة ترند ' + (it.countryName || 'مصر') + ' النهاردة، وأقرب خبر ليها: ' +
-        relTitle + ' — ' + (rel[0].source || 'المصدر') + '. التفسير الكامل بيتكتب دلوقت.';
+        relTitle + ' — ' + (rel[0].source || 'المصدر') + '.';
     }
     return 'الكلمة دي داخلة ترند ' + (it.countryName || 'مصر') + ' النهاردة، ولسه مفيش خبر مرتبط بيها عندنا.';
   }
@@ -395,6 +400,12 @@ function decorate(data) {
       if (!it || !it.url) return;
       it.id = itemId(it.url);
       it.section = section;
+      const ov = EDITORIAL[it.id];
+      if (ov && String(ov).trim()) {
+        record({ id: it.id, title: it.title, url: it.url, source: it.source, image: it.image || '', publishedAt: it.publishedAt }, ov, section);
+        it.art = String(ov).trim();
+        return;
+      }
       const rec = map.get(it.id);
       if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION) { it.art = rec.x; return; }
       if (it.skipSummary) {
@@ -465,6 +476,12 @@ function decorateTrends(data) {
       it.id = itemId('trend:' + String(country || '') + ':' + String(it.title).trim());
       const news = (it.news || []).filter((n) => n && n.title);
       if (!it.source && news.length) it.source = news[0].source || 'خبر';
+      const ov = EDITORIAL[it.id];
+      if (ov && String(ov).trim()) {
+        record({ id: it.id, title: it.title, url: it.url, source: it.source, image: it.image || '', publishedAt: it.publishedAt }, ov, 'trend');
+        it.art = String(ov).trim();
+        return;
+      }
       const rec = map.get(it.id);
       if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it)) { it.art = rec.x; return; }
       // مفيش مادة حقيقية عن الترند: بنسيب السطر الأمين بدل تفسير مخترع
