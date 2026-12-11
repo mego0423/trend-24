@@ -180,18 +180,30 @@ async function callGemini(it, kind) {
   let j = null;
   try { j = JSON.parse(raw); } catch { throw new Error('gemini: رد مش JSON'); }
   if (res.status === 429) {
-    // تعدينا حد الطلبات: نهدى شوية ونكمل بدل ما نضرب السيرفر
-    throw Object.assign(new Error('gemini: HTTP 429'), { waitMs: 45000 });
+    // تعدينا حد الطلبات: نهدى شوية، ولو تكرر بنحوّل للمحرك التاني مؤقتاً
+    gemini429++;
+    if (gemini429 >= 3) {
+      geminiBlockedUntil = Date.now() + GEMINI_COOLDOWN_MS;
+      console.warn('[summary] gemini 429 x' + gemini429 + ' — تحويل مؤقت للمحرك المجاني التاني');
+    }
+    throw Object.assign(new Error('gemini: HTTP 429'), { waitMs: 20000 });
   }
   if (!res.ok) throw new Error('gemini: HTTP ' + res.status);
   const c = j && j.candidates && j.candidates[0] && j.candidates[0].content &&
     j.candidates[0].content.parts && j.candidates[0].content.parts.map((p) => p.text || '').join(' ');
   if (!c) throw new Error('gemini: رد فاضي');
+  gemini429 = 0;
   return c;
 }
 
+// لو مفتاح جيميني ضرب حده (429) بنحوّل مؤقتاً للمحرك المجاني التاني بدل ما الطابور يقف
+let gemini429 = 0;
+let geminiBlockedUntil = 0;
+const GEMINI_COOLDOWN_MS = 30 * 60 * 1000;
+function geminiDown() { return Date.now() < geminiBlockedUntil; }
 function engine(it, kind) {
-  if (ENGINE === 'gemini' || (ENGINE === 'auto' && process.env.GEMINI_API_KEY)) return callGemini(it, kind);
+  const wantsGemini = ENGINE === 'gemini' || (ENGINE === 'auto' && !!process.env.GEMINI_API_KEY);
+  if (wantsGemini && !geminiDown()) return callGemini(it, kind);
   return callPollinations(it, kind);
 }
 
@@ -360,7 +372,8 @@ async function pump() {
   busy = true;
   try {
     while (queue.length) {
-      const gap = Math.max(0, GAP_MS - (Date.now() - lastAt));
+      const gapMs = (ENGINE === 'gemini' || (ENGINE === 'auto' && process.env.GEMINI_API_KEY)) && !geminiDown() ? GAP_MS : 20000;
+      const gap = Math.max(0, gapMs - (Date.now() - lastAt));
       if (gap) await sleep(gap);
       const job = queue.shift();
       queued.delete(job.id);
