@@ -188,7 +188,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').repla
     if (state.wiki.length) {
       setSec('sec-wiki', '<h2 id="wiki">الأكثر قراءة على ويكيبيديا العربية</h2><div class="wiki">' + state.wiki.map(function (w) {
         return '<a class="witem" href="' + esc(w.url) + '" target="_blank" rel="noopener">' +
-          '<img src="' + esc(w.image || wikiArt(w.title)) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' +
+          '<img src="' + esc(w.image || wikiArt(w.title)) + '" alt="" referrerpolicy="no-referrer">' +
           '<span class="wt">' + esc(w.title) + '<br><span class="wv">' + shortN(w.views) + ' قراءة</span></span></a>';
       }).join('') + '</div>');
     }

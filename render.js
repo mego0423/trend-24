@@ -664,7 +664,7 @@ ${ADSENSE}
       <div class="wt2">الأكثر قراءة على ويكيبيديا</div>
       <div class="wbody"><div class="wiki">${d.wiki.slice(0, 8).map((w) => `
         <a class="witem" href="${esc(w.url)}" target="_blank" rel="noopener">
-          <img src="${esc(w.image || images.fallbackArt(w.title))}" alt="" loading="lazy" referrerpolicy="no-referrer">
+          <img src="${esc(w.image || images.fallbackArt(w.title))}" alt="" referrerpolicy="no-referrer">
           <span class="wt">${esc(w.title)}<span class="wv">${short(w.views)} قراءة</span></span>
         </a>`).join('')}</div></div>
     </div>` : ''}
