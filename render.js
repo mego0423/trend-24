@@ -26,6 +26,9 @@ function ago(ts) {
   if (s < 172800) return 'امبارح';
   return 'قبل ' + Math.round(s / 86400) + ' يوم';
 }
+// كود أدسنس (ca-pub) — لازم يكون في <head> كل صفحة عشان جوجل تتأكد إن الموقع بتاعنا
+const ADSENSE = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8574057739280522" crossorigin="anonymous"></script>';
+
 const SITE_URL = process.env.SITE_URL || 'https://trend-24.onrender.com';
 function shareUrl(title, url) { return 'https://wa.me/?text=' + encodeURIComponent(title + '\n' + SITE_URL + '/'); }
 function clock(ts) {
@@ -542,6 +545,7 @@ function renderPage(data, cfg) {
 <title>ترند ٢٤ | Trend 24 — ترند مصر والخليج والعالم لحظة بلحظة</title>
 <meta name="description" content="ترند ٢٤ — ترند مصر الأول، وبعده ترند الخليج والعالم العربي، وأخبار الساعة، ونتايج الماتشات، والأكثر قراءة، ثم ترند الأجانب. بيتجمع أوتوماتيك كل شوية.">
 <meta name="theme-color" content="#ffffff">
+${ADSENSE}
 <meta name="google-site-verification" content="5ghWhs7B9iRHkwOiJdjdFO1eC7kbwzvZ-7CM693ANTc" />
 <link rel="canonical" href="${SITE}/">
 <meta property="og:type" content="website">
@@ -871,6 +875,7 @@ function renderPrivacy(cfg) {
 <meta name="description" content="سياسة الخصوصية في ترند ٢٤: إيه اللي الموقع بيجمعه، وإيه اللي مش بيجمعه، وإزاي بيتعامل مع الترند والأخبار والروابط.">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#ffffff">
+${ADSENSE}
 <link rel="canonical" href="${SITE}/privacy">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="ترند ٢٤ | Trend 24">
@@ -945,6 +950,7 @@ function renderAbout(cfg) {
 <meta name="description" content="عن ترند ٢٤: إيه الموقع بيعمله، المحتوى بييجي منين، وإزاي بنكتب الملخصات بالعربي.">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#ffffff">
+${ADSENSE}
 <link rel="canonical" href="${SITE}/about">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ترند ٢٤ | Trend 24">
@@ -1073,6 +1079,7 @@ function renderArticle(it, cfg, opts) {
 <meta name="description" content="${esc(String(hook || text || it.title || '').slice(0, 180))}">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#ffffff">
+${ADSENSE}
 <link rel="canonical" href="${pageUrl}">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="ترند ٢٤ | Trend 24">
@@ -1145,6 +1152,7 @@ function renderArticleMissing(cfg) {
 <title>الخبر مش موجود | ترند ٢٤</title>
 <meta name="robots" content="noindex,follow">
 <meta name="theme-color" content="#ffffff">
+${ADSENSE}
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>${CSS}${LEGAL_CSS}</style><style>${designCss(cfg)}</style>
