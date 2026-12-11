@@ -184,12 +184,13 @@ async function fetchWiki(url, timeout) {
 // ---------- Wikipedia top read ----------
 function ymd(d) { return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0'); }
 
+let lastWiki = []; // آخر قايمة شغالة، عشان الودجت ميفضاش لو ويكيبيديا رفضت الطلب
 async function wikiTop() {
   const days = [];
   for (let i = 1; i <= 2; i++) days.push(new Date(Date.now() - i * 86400000));
   const results = await Promise.allSettled(days.map((d) =>
     cached('wiki:' + ymd(d), 6 * 60 * 60 * 1000, () =>
-      fetchText('https://wikimedia.org/api/rest_v1/metrics/pageviews/top/ar.wikipedia/all-access/' + ymd(d), { timeout: 8000 })
+      fetchWiki('https://wikimedia.org/api/rest_v1/metrics/pageviews/top/ar.wikipedia/all-access/' + ymd(d), 8000)
         .then((t) => JSON.parse(t)))));
   const seen = new Set();
   const out = [];
@@ -211,7 +212,12 @@ async function wikiTop() {
     }
     if (out.length >= 12) break;
   }
-  return out;
+  if (out.length) {
+    lastWiki = out;
+    return out;
+  }
+  console.log('[wiki] pageviews empty, reusing last good list (' + lastWiki.length + ')');
+  return lastWiki;
 }
 
 // صورة المقال من ويكيبيديا: REST summary الأول، وبعدها Action API (pageimages)
@@ -551,4 +557,4 @@ async function collect() {
   };
 }
 
-module.exports = { collect, ARAB, WORLD, NEWS_SOURCES, __wikiThumbs: wikiThumbs, __wikiThumbOne: wikiThumbOne };
+module.exports = { collect, ARAB, WORLD, NEWS_SOURCES, __wikiTop: wikiTop, __wikiThumbs: wikiThumbs, __wikiThumbOne: wikiThumbOne };
