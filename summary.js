@@ -17,7 +17,9 @@ function itemId(url) {
 const ENGINE = String(process.env.SUMMARY_ENGINE || 'auto').toLowerCase();
 const usingGemini = () => ENGINE === 'gemini' || (ENGINE === 'auto' && !!process.env.GEMINI_API_KEY);
 // الموديل المجاني على جوجل بيستحمل معدل أعلى بكتير من الـ endpoint المجهول
-const GAP_MS = Math.max(3000, Number(process.env.SUMMARY_GAP_MS || 0) || (usingGemini() ? 6000 : 46000));
+// المسافة بين طلبين: جيميني المجاني بيستحمل حوالي ١٥ طلب في الدقيقة، فبنقف على ٤.٢ ثانية
+// (١٤ طلب/دقيقة) عشان يبقى أسرع من غير ما نضرب الحد وناخد 429
+const GAP_MS = Math.max(3000, Number(process.env.SUMMARY_GAP_MS || 0) || (usingGemini() ? 4200 : 46000));
 const MAX_QUEUE = Math.max(1, Number(process.env.SUMMARY_MAX_QUEUE || 60));
 const KEEP_DAYS = Math.max(1, Number(process.env.ARTICLE_KEEP_DAYS || 21));
 // رقم نسخة البرومبت: لو اتغير، الملخصات القديمة بتتكتب تاني بالنسخة الجديدة
@@ -177,6 +179,10 @@ async function callGemini(it, kind) {
   const raw = await res.text();
   let j = null;
   try { j = JSON.parse(raw); } catch { throw new Error('gemini: رد مش JSON'); }
+  if (res.status === 429) {
+    // تعدينا حد الطلبات: نهدى شوية ونكمل بدل ما نضرب السيرفر
+    throw Object.assign(new Error('gemini: HTTP 429'), { waitMs: 45000 });
+  }
   if (!res.ok) throw new Error('gemini: HTTP ' + res.status);
   const c = j && j.candidates && j.candidates[0] && j.candidates[0].content &&
     j.candidates[0].content.parts && j.candidates[0].content.parts.map((p) => p.text || '').join(' ');
