@@ -49,7 +49,9 @@ const SYS_TREND = [
   '٤. ممنوع تبدأ بجملة عامة زي "الكلمة دي من أكتر الكلمات بحثًا" أو "الناس بتدور عليها" — ادخل في السبب على طول.',
   '٥. لو المادة قليلة اكتب جملة أو جملتين بس، ومتقولش أي حاجة مالهاش سند في العناوين.',
   '٦. ممنوع هاشتاج أو إيموجي أو سؤال بلاغي، وممنوع نسخ صياغة المصدر (متاخدش أكتر من ٣ كلمات ورا بعض حرفيًا).',
-  '٧. اكتب النص بس، من غير عنوان ولا مقدمة ولا كلمة "التفسير".',
+  '٧. لازم تذكر اسم مصدر واحد على الأقل من العناوين اللي تحت (زي: اليوم السابع، الجزيرة، يلاكورة).',
+  '٨. لو العناوين مش واضحة أو مش ليها علاقة بالكلمة، اكتب جملة واحدة بس تقول إن الكلمة داخلة الترند وإن الأخبار المرتبطة بيها لسه مش واضحة، ومتخترعش تفسير.',
+  '٩. اكتب النص بس، من غير عنوان ولا مقدمة ولا كلمة "التفسير".',
 ].join('\n');
 
 function stripHtml(html) {
@@ -320,6 +322,7 @@ function visible(rec, cfg) {
 /* ---------- الطابور ---------- */
 const queue = [];
 const queued = new Set();
+const rejected = new Set(); // ترند اتكتب عنه كلام مش مبني على مصادره: مش بنعيد المحاولة عليه
 let busy = false;
 let lastAt = 0;
 const stats = { done: 0, failed: 0, queued: 0 };
@@ -328,7 +331,7 @@ function enqueue(it, section, kind) {
   const id = it.id || itemId(it.url);
   const have = map.get(id);
   if (have && have.x && (have.v || 0) >= PROMPT_VERSION) return;
-  if (queued.has(id) || queue.length >= MAX_QUEUE) return;
+  if (queued.has(id) || rejected.has(id) || queue.length >= MAX_QUEUE) return;
   queued.add(id);
   queue.push({
     id, section, kind: kind || 'news',
@@ -372,8 +375,9 @@ async function pump() {
         console.warn('[summary] ' + (lastErr && lastErr.message ? lastErr.message : 'فشل'));
         continue;
       }
-      const ok = valid(text);
-      if (!ok) { stats.failed++; console.warn('[summary] مرفوض ' + job.id); continue; }
+      let ok = valid(text);
+      if (ok && job.kind === 'trend' && !groundedTrend(ok, job.it)) ok = '';
+      if (!ok) { stats.failed++; if (job.kind === 'trend') rejected.add(job.id); console.warn('[summary] مرفوض ' + job.id); continue; }
       record(Object.assign({ id: job.id }, job.it), ok, job.section);
       stats.done++;
       stats.queued = queue.length;
@@ -418,6 +422,33 @@ function decorate(data) {
 // وكل تفسير بيتحفظ في الأرشيف وبيبقى ليه صفحة على الموقع فيها المصدر.
 const TREND_PER_COUNTRY = Math.max(1, Number(process.env.TREND_SUMMARY_PER_COUNTRY || 3));
 
+// ترند زي حرف واحد أو رمز ملهوش معنى، ومش بنكتب عنه حاجة
+function junkTrend(title) {
+  const t = String(title || '').replace(/[#@]/g, '').trim();
+  if (t.length < 3) return true;
+  return (t.match(/[\u0621-\u064A\u0660-\u0669A-Za-z0-9]/g) || []).length < 3;
+}
+
+// التفسير لازم يكون مبني على العناوين المرتبطة نفسها: اسم مصدر منها أو كلمة من عنوانها.
+// لو الموديل كتب كلام من دمّه، النص بيترفض وبنسيب السطر الأمين بداله.
+function groundedTrend(text, it) {
+  const t = String(text || '');
+  const news = ((it && it.news) || []).filter((n) => n && n.title);
+  if (!news.length) return false;
+  const srcHit = news.some((n) => {
+    const s = String(n.source || '').trim();
+    if (!s) return false;
+    const short = s.replace(/^www\./, '').split(/[.\/]/)[0];
+    return t.includes(s) || (short.length >= 3 && t.includes(short));
+  });
+  if (srcHit) return true;
+  const words = new Set();
+  news.forEach((n) => String(n.title).split(/[\s،.,:;؟!()"'«»\-]+/).forEach((w) => { if (w.length >= 4) words.add(w); }));
+  let hit = 0;
+  words.forEach((w) => { if (t.includes(w)) hit++; });
+  return hit >= 1;
+}
+
 function decorateTrends(data) {
   const seen = new Set();
   const walk = (arr, country, limit) => {
@@ -431,8 +462,10 @@ function decorateTrends(data) {
       it.id = itemId('trend:' + String(country || '') + ':' + String(it.title).trim());
       const news = (it.news || []).filter((n) => n && n.title);
       if (!it.source && news.length) it.source = news[0].source || 'خبر';
+      // كلمة الترند لازم تكون كلمة فعلية: حرف واحد أو رمز مش ترند يستاهل صفحة
+      if (junkTrend(it.title)) return;
       const rec = map.get(it.id);
-      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION) { it.art = rec.x; return; }
+      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it)) { it.art = rec.x; return; }
       // مفيش مادة حقيقية عن الترند: بنسيب السطر الأمين بدل تفسير مخترع
       if (!news.length) return;
       enqueue(it, 'trend', 'trend');
