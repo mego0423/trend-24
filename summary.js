@@ -24,6 +24,9 @@ const MAX_QUEUE = Math.max(1, Number(process.env.SUMMARY_MAX_QUEUE || 60));
 const KEEP_DAYS = Math.max(1, Number(process.env.ARTICLE_KEEP_DAYS || 21));
 // رقم نسخة البرومبت: لو اتغير، الملخصات القديمة بتتكتب تاني بالنسخة الجديدة
 const PROMPT_VERSION = 2;
+// نص المحرك البديل مبيتنشرش غير لما نراجعه: بيتخزن draft لحد ما ALT_TEXT_PUBLISH=1
+const ALT_PUBLISH = String(process.env.ALT_TEXT_PUBLISH || '') === '1';
+let altLogged = 0;
 
 // تفسيرات كتبناها بإيدينا: editorial.json (id الخبر/الترند -> النص). بتتقدم على أي نص مولد،
 // وبنستخدمها عشان مفيش صفحة تتنشر من غير تفسير جاهز.
@@ -213,6 +216,12 @@ function engine(it, kind) {
   if (wantsGemini && !geminiDown()) return callGemini(it, kind);
   return callPollinations(it, kind);
 }
+// نفس المحرك بس بيرجع كمان مين اللي كتب النص (عشان نحجز نص المحرك البديل للمراجعة)
+async function engineTagged(it, kind) {
+  const wantsGemini = ENGINE === 'gemini' || (ENGINE === 'auto' && !!process.env.GEMINI_API_KEY);
+  if (wantsGemini && !geminiDown()) return { text: await callGemini(it, kind), alt: false };
+  return { text: await callPollinations(it, kind), alt: true };
+}
 
 /* ---------- تنضيف وفحص ---------- */
 function valid(text) {
@@ -309,7 +318,7 @@ async function flush() {
   }
 }
 
-function record(it, text, section) {
+function record(it, text, section, alt) {
   const id = it.id || itemId(it.url);
   const rec = {
     d: dayKey(),
@@ -321,6 +330,7 @@ function record(it, text, section) {
     sec: section || it.section || 'news',
     x: String(text || ''),
     v: PROMPT_VERSION,
+    alt: alt ? 1 : 0,
     at: Date.now(),
   };
   map.set(id, rec);
@@ -338,6 +348,7 @@ function recent(limit) {
 // هل الصفحة مسموح تظهر بالنسبالي؟ (نفس قواعد اللوحة: مخفي، كلمات محجوبة، مصدر محجوب)
 function visible(rec, cfg) {
   if (!rec) return false;
+  if (rec.alt && !ALT_PUBLISH) return false; // نص المحرك البديل مستني مراجعة
   cfg = cfg || {};
   const hidden = new Set(cfg.hiddenItems || []);
   const blockedSrc = new Set(cfg.blockedSources || []);
@@ -395,9 +406,12 @@ async function pump() {
       if (!job.it.body) {
         try { job.it.body = await articleText(job.it.url); } catch {}
       }
+      let usedAlt = false;
       for (let attempt = 0; attempt < 3 && !text; attempt++) {
         try {
-          text = await engine(job.it, job.kind);
+          const got = await engineTagged(job.it, job.kind);
+          text = got.text;
+          usedAlt = got.alt;
         } catch (e) {
           lastErr = e;
           if (e.waitMs) lastAt = Date.now() + Math.max(0, e.waitMs - GAP_MS);
@@ -414,7 +428,11 @@ async function pump() {
       let ok = valid(text);
       if (ok && job.kind === 'trend' && !groundedTrend(ok, job.it)) ok = '';
       if (!ok) { stats.failed++; if (job.kind === 'trend') rejected.add(job.id); console.warn('[summary] مرفوض ' + job.id); continue; }
-      record(Object.assign({ id: job.id }, job.it), ok, job.section);
+      record(Object.assign({ id: job.id }, job.it), ok, job.section, usedAlt);
+      if (usedAlt) {
+        stats.alt = (stats.alt || 0) + 1;
+        if (altLogged < 3) { altLogged++; console.log('[alt] ' + job.id + ' | ' + ok.slice(0, 320)); }
+      }
       stats.done++;
       stats.queued = queue.length;
     }
@@ -438,7 +456,7 @@ function decorate(data) {
         return;
       }
       const rec = map.get(it.id);
-      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION) { it.art = rec.x; return; }
+      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && (!rec.alt || ALT_PUBLISH)) { it.art = rec.x; return; }
       if (it.skipSummary) {
         // مفيش مادة حقيقية عن الترند: بنكتب سطر ثابت أمين بدل ملخص مخترع
         record({ id: it.id, title: it.title, url: it.url, source: it.source, image: it.image || '', publishedAt: it.publishedAt },
@@ -466,7 +484,7 @@ function decorate(data) {
     if (list.length >= min) return list;
     const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
     const pad = recent(120).filter((r) => r && r.id && r.x && String(r.x).trim() &&
-      r.sec === section && !have.has(r.id) && (r.at || 0) >= dayAgo);
+      (!r.alt || ALT_PUBLISH) && r.sec === section && !have.has(r.id) && (r.at || 0) >= dayAgo);
     pad.slice(0, min - list.length).forEach((r) => {
       have.add(r.id);
       list.push({
@@ -538,7 +556,7 @@ function decorateTrends(data) {
         return;
       }
       const rec = map.get(it.id);
-      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it)) { it.art = rec.x; it.ready = true; return; }
+      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it) && (!rec.alt || ALT_PUBLISH)) { it.art = rec.x; it.ready = true; return; }
       it.ready = false;
       // مفيش مادة حقيقية عن الترند: بنسيب السطر الأمين بدل تفسير مخترع
       if (!news.length) return;
