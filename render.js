@@ -88,6 +88,10 @@ function clip(t, n) {
 function trendHook(it) {
   const c = it.countryName || 'مصر';
   const rel = it.news && it.news[0];
+  if (it.art) {
+    const s = firstSentence(it.art);
+    if (s) return s;
+  }
   if (it.rank === 1) return pick(['بيتصدر البحث في ' + c + ' دلوقت', 'الكلمة الأولى في البحث في ' + c + ' النهاردة', 'كل ' + c + ' بتدور عليها دلوقت'], it.title);
   if (it.rank <= 3) return pick(['من أول ٣ كلمات الناس بتدور عليها في ' + c, 'واحدة من أول ٣ ترندات في ' + c + ' النهاردة', 'دخلت قايمة أهم ٣ في ' + c], it.title);
   if (rel && rel.title) return 'الناس بتدور عليه بعد خبر: ' + clip(rel.title, 74);
@@ -112,8 +116,11 @@ function newsHook(n) {
 function trendCard(it, big) {
   const img = it.image || images.fallbackArt(it.title);
   const rel = it.news && it.news[0];
+  // الترند اللي ليه صفحة عندنا بيفتح على الشرح الكامل، وغيره بيروح للمصدر بره
+  const href = it.id ? '/n/' + it.id : it.url;
+  const ext = it.id ? '' : ' target="_blank" rel="noopener"';
   if (big) {
-    return `<a class="lcard" href="${esc(it.url)}" target="_blank" rel="noopener">
+    return `<a class="lcard" href="${esc(href)}"${ext}>
       <span class="rankchip">${it.rank}</span>
       ${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg"></div>'}
       <div class="lbody">
@@ -125,7 +132,7 @@ function trendCard(it, big) {
       </div>
     </a>`;
   }
-  return `<a class="scard" href="${esc(it.url)}" target="_blank" rel="noopener">
+  return `<a class="scard" href="${esc(href)}"${ext}>
     <img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">
     <div class="sbody"><h4>${esc(it.title)}</h4>
       <p class="hook">${esc(clip(trendHook(it), 96))}</p>
@@ -136,10 +143,12 @@ function trendCard(it, big) {
 
 function trendRow(it) {
   const img = it.image || images.fallbackArt(it.title);
+  const href = it.id ? '/n/' + it.id : it.url;
+  const ext = it.id ? '' : ' target="_blank" rel="noopener"';
   return `<li class="trow">
     <img class="thumb" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">
     <div class="nbody">
-      <a class="nt" href="${esc(it.url)}" target="_blank" rel="noopener"><span class="trank">${it.rank}</span> ${esc(it.title)}</a>
+      <a class="nt" href="${esc(href)}"${ext}><span class="trank">${it.rank}</span> ${esc(it.title)}</a>
       <p class="nhook">${esc(clip(trendHook(it), 96))}</p>
       <span class="nmeta"><span class="badge">${esc(it.trafficLabel || 'ترند')} بحث</span>
         <span class="wa sm" role="button" tabindex="0" data-share="${esc(shareUrl(it.title))}">شير</span></span>
@@ -671,7 +680,7 @@ function renderPage(data, cfg) {
     <div><h4>الأقسام</h4>${navItems.map((x) => `<a href="${x[0]}">${esc(x[1])}</a>`).join('')}</div>
     <div><h4>الموقع</h4><a href="/sitemap.xml">خريطة الموقع</a><a href="/api/feed">البيانات (JSON)</a><a href="/health">حالة الخدمة</a></div>
   </div>
-  <div class="fline"><span>آخر تحديث ${esc(updated)} بتوقيت القاهرة · ${cfg && cfg.live ? 'بتتحدث لوحدها أول ما تفتح الصفحة' : 'بيتحدث لوحده كل ١٠ دقايق'}</span><span>© ${new Date().getFullYear()} ترند ٢٤</span></div>
+  <div class="fline"><span>آخر تحديث ${esc(updated)} بتوقيت القاهرة · ${cfg && cfg.live ? 'بتتحدث لوحدها أول ما تفتح الصفحة' : 'بيتحدث لوحده كل ١٠ دقايق'}</span><span>© ${new Date().getFullYear()} ترند ٢٤ · <a href="/about">عن الموقع</a> · <a href="/privacy">سياسة الخصوصية</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
   ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
 </div></footer>
@@ -912,7 +921,7 @@ function renderPrivacy(cfg) {
     <p class="updated">آخر تحديث: ${UPDATED}</p>
   </div>
 
-  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/">الصفحة الرئيسية</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
   ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
 </div>
@@ -920,8 +929,76 @@ function renderPrivacy(cfg) {
 </html>`;
 }
 
+/* ---------- عن الموقع ---------- */
+function renderAbout(cfg) {
+  cfg = cfg || {};
+  const SITE = process.env.SITE_URL || 'https://trend-24.onrender.com';
+  const CONTACT = 'ahmedm1993eg@gmail.com';
+  const UPDATED = '١١ ديسمبر ٢٠٢٦';
+  const ogImg = SITE + '/og.jpg';
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>عن ترند ٢٤ | Trend 24</title>
+<meta name="description" content="عن ترند ٢٤: إيه الموقع بيعمله، المحتوى بييجي منين، وإزاي بنكتب الملخصات بالعربي.">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#ffffff">
+<link rel="canonical" href="${SITE}/about">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ترند ٢٤ | Trend 24">
+<meta property="og:locale" content="ar_EG">
+<meta property="og:url" content="${SITE}/about">
+<meta property="og:title" content="عن ترند ٢٤">
+<meta property="og:description" content="إيه الموقع بيعمله، والمحتوى بييجي منين.">
+<meta property="og:image" content="${ogImg}">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>${CSS}${LEGAL_CSS}</style><style>${designCss(cfg)}</style>
+</head>
+<body>
+<div class="legalpage">
+  <div class="legalhead">
+    <a class="brand" href="/" aria-label="ترند ٢٤ — الصفحة الرئيسية"><span class="brand-logo">${BRAND_SVG}</span></a>
+    <a class="backlink" href="/">الرجوع للرئيسية</a>
+  </div>
+
+  <h1>عن ترند ٢٤</h1>
+  <p class="lead">ترند ٢٤ صفحة عربية واحدة بتجمع الترند والأخبار اللي الناس بتدور عليها في مصر والخليج والعالم، وبتكتب لكل واحد فيهم سطرين أو تلاتة بالعربي تشرح الحكاية اللي وراه.</p>
+
+  <div class="legalbox">
+    <h2>الموقع بيعمل إيه</h2>
+    <p>الصفحة الرئيسية بتعرض أكتر الكلمات بحثًا على جوجل في مصر ودول الخليج والعالم العربي، وأخبار الساعة، وأكتر الصفحات قراءة على ويكيبيديا العربية، والأكثر لعبًا على ستيم، ونتايج الماتشات. كل ده في صفحة واحدة، وبيتحدّث لوحده كل ١٠ دقايق.</p>
+
+    <h2>المحتوى بييجي منين</h2>
+    <p>الترند من جوجل ترند الرسمي، والأخبار من صفحات المصادر العامة اللي بتعرض محتواها في RSS (زي الجزيرة، BBC عربي، CNN عربي، اليوم السابع، وجوجل نيوز)، وويكيبيديا العربية، وستيم، ونتايج الماتشات. كل عنصر بيوصل للمصدر الأصلي بلينك، واسم المصدر مكتوب جنبه.</p>
+
+    <h2>إحنا بنكتب إيه بنفسنا</h2>
+    <p>لكل ترند وكل خبر بنكتب ملخص قصير بالمصري من عندنا: ليه الكلمة دي داخلة الترند دلوقت، وإيه اللي ورا الخبر. الملخص بيتكتب من نص الخبر نفسه ومن العناوين المرتبطة بيه، مش منسوخ من المصدر، ومفيش فيه أرقام ولا أسماء مش موجودة في المصدر. وكل صفحة فيها قايمة بالعناوين اللي اتكتب منها التفسير مع اسم مصدرها.</p>
+    <p>يعني شغلنا هو التفسير والترتيب والوصل: الترند بيوصل بسرعة، والتفسير بيوصل بالعربي، والمصدر الأصلي دايمًا موجود تحت.</p>
+
+    <h2>الحدود والشفافية</h2>
+    <p>إحنا مش بنملك الأخبار ومش بننسبها لنفسنا. لو لقيت معلومة غلط أو محتوى مش مناسب، كلّمنا على الإيميل اللي تحت وهنراجعه ونشيله لو لازم.</p>
+    <p>الموقع مش فيه حسابات للزوار ولا مدفوعات ولا اشتراكات، ومش بيطلب أي بيانات شخصية عشان تستخدمه. تفاصيل أكتر في <a href="/privacy">سياسة الخصوصية</a>.</p>
+
+    <h2>التواصل</h2>
+    <p>لأي سؤال أو ملاحظة: <a href="mailto:${CONTACT}">${CONTACT}</a></p>
+
+    <p class="updated">آخر تحديث: ${UPDATED}</p>
+  </div>
+
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/privacy">سياسة الخصوصية</a> · <a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
+</div>
+</body>
+</html>`;
+}
+
 /* ---------- صفحة الخبر ---------- */
-const SECTION_LABEL = { news: 'أخبار', games: 'ألعاب', worldnews: 'العالم', social: 'ترند السوشيال', facebook: 'فيسبوك' };
+const SECTION_LABEL = { news: 'أخبار', games: 'ألعاب', worldnews: 'العالم', social: 'ترند السوشيال', facebook: 'فيسبوك', trend: 'ترند' };
 
 const ARTICLE_CSS = `
 .artpage{max-width:820px;margin:0 auto;padding:22px 16px 46px}
@@ -942,6 +1019,13 @@ const ARTICLE_CSS = `
 .artshare a,.artshare button{border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:13px;font-weight:700;background:var(--card);color:var(--txt);cursor:pointer;font-family:inherit}
 .artnote{font-size:12px;color:var(--dim);margin-top:16px;line-height:1.9}
 .artpending{display:inline-block;font-size:12px;color:var(--dim);background:var(--bg2);border-radius:8px;padding:4px 10px;margin:0 0 14px}
+.artrel{margin:22px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+.artrel h2{font-size:14px;margin:0 0 10px;color:var(--txt)}
+.artrel ul{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:9px}
+.artrel li{font-size:13.5px;line-height:1.85;border-bottom:1px solid var(--line);padding-bottom:8px}
+.artrel li:last-child{border-bottom:0;padding-bottom:0}
+.artrel li a{color:var(--txt);font-weight:700}
+.artrel li span{display:block;font-size:11.5px;color:var(--dim);margin-top:2px}
 `;
 
 function splitHook(text) {
@@ -960,6 +1044,7 @@ function renderArticle(it, cfg, opts) {
   const secLabel = SECTION_LABEL[it.section] || 'أخبار';
   const text = String(it.art || it.summary || '').trim();
   const { hook, rest } = splitHook(text);
+  const relNews = (it.news || []).filter((n) => n && n.title && n.url);
   const bodyHtml = (hook ? `<p class="hookline">${esc(hook)}</p>` : '') + (rest ? `<p>${esc(rest)}</p>` : '');
   const img = /^https?:/.test(String(it.image || '')) ? it.image : '';
   const ogImg = img || (SITE + '/og.jpg');
@@ -1026,6 +1111,8 @@ function renderArticle(it, cfg, opts) {
   ${opts.pending ? '<span class="artpending">الملخص الكامل بيتكتب دلوقت — الصفحة بتتحدّث لوحدها</span>' : ''}
   <div class="artbody">${bodyHtml}</div>
 
+  ${relNews.length ? `<div class="artrel"><h2>عناوين الأخبار اللي اتكتب التفسير منها</h2><ul>${relNews.map((n) => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener nofollow">${esc(n.title)}</a><span>${esc(n.source || 'المصدر')}</span></li>`).join('')}</ul></div>` : ''}
+
   <div class="artsrc">
     <a class="srcbtn" href="${esc(it.url)}" target="_blank" rel="noopener nofollow">الخبر من ${esc(it.source || 'المصدر')}</a>
     <span>الملخص بتحرير ترند ٢٤، والتفاصيل الكاملة عند المصدر.</span>
@@ -1039,7 +1126,7 @@ function renderArticle(it, cfg, opts) {
 
   <p class="artnote">ترند ٢٤ بيجمع الأخبار من مصادرها العامة وبيعيد صياغتها بالعربي في ملخص قصير، وكل خبر ليه لينك للمصدر الأصلي. لو أنت صاحب المحتوى وليك ملاحظة، كلّمنا على <a href="mailto:ahmedm1993eg@gmail.com">ahmedm1993eg@gmail.com</a>.</p>
 
-  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/">الصفحة الرئيسية</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
   ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
 </div>
@@ -1076,4 +1163,4 @@ function renderArticleMissing(cfg) {
 </html>`;
 }
 
-module.exports = { renderPage, renderPrivacy, renderArticle, renderArticleMissing, prepare, matchesSection, itemKey, esc, CSS };
+module.exports = { renderPage, renderPrivacy, renderAbout, renderArticle, renderArticleMissing, prepare, matchesSection, itemKey, esc, CSS };
