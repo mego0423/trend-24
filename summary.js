@@ -209,26 +209,76 @@ let geminiBlockedUntil = 0;
 const GEMINI_COOLDOWN_MS = 30 * 60 * 1000;
 let pollinations429 = 0;
 let pollinationsBlockedUntil = 0;
+let groq429 = 0;
+let groqBlockedUntil = 0;
 function geminiDown() { return Date.now() < geminiBlockedUntil; }
 function pollinationsDown() { return Date.now() < pollinationsBlockedUntil; }
-function enginesDown() { return geminiDown() && pollinationsDown(); }
+function groqDown() { return Date.now() < groqBlockedUntil; }
+function enginesDown() {
+  const usable = [geminiOn() && !geminiDown(), groqOn() && !groqDown(), !pollinationsDown()];
+  return !usable.some(Boolean);
+}
+function geminiOn() { return ENGINE === 'gemini' || (ENGINE === 'auto' && !!process.env.GEMINI_API_KEY); }
+function groqOn() { return !!process.env.GROQ_API_KEY; }
+
+// Groq: واجهة متوافقة مع OpenAI، وحصتها المجانية أوسع بكتير من جيميني
+async function callGroq(it, kind) {
+  const key = process.env.GROQ_API_KEY;
+  if (!key) throw new Error('groq: مفيش مفتاح');
+  const model = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: kind === 'trend' ? SYS_TREND : SYS },
+        { role: 'user', content: kind === 'trend' ? trendMsg(it) : userMsg(it) },
+      ],
+      temperature: 0.8,
+      max_tokens: 700,
+    }),
+    signal: AbortSignal.timeout(45000),
+  });
+  const raw = await res.text();
+  let j = null;
+  try { j = JSON.parse(raw); } catch { throw new Error('groq: رد مش JSON'); }
+  if (res.status === 429) {
+    groq429++;
+    const m = /try again in ([\d.]+)s/i.exec(String((j && j.error && j.error.message) || ''));
+    if (groq429 >= 3) groqBlockedUntil = Date.now() + 10 * 60 * 1000;
+    throw Object.assign(new Error('groq: HTTP 429'), { waitMs: m ? Math.ceil(Number(m[1]) * 1000) : 20000 });
+  }
+  if (!res.ok) throw new Error('groq: HTTP ' + res.status);
+  const c = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  if (!c) throw new Error('groq: رد فاضي');
+  groq429 = 0;
+  return c;
+}
 function engine(it, kind) {
-  const wantsGemini = ENGINE === 'gemini' || (ENGINE === 'auto' && !!process.env.GEMINI_API_KEY);
-  if (wantsGemini && !geminiDown()) return callGemini(it, kind);
+  if (geminiOn() && !geminiDown()) return callGemini(it, kind);
+  if (groqOn() && !groqDown()) return callGroq(it, kind);
   return callPollinations(it, kind);
 }
 // نفس المحرك بس بيرجع كمان مين اللي كتب النص (عشان نحجز نص المحرك البديل للمراجعة)
+// سلسلة المحركات: جيميني (أعلى جودة) → Groq (حصة أوسع) → المحرك البديل
 async function engineTagged(it, kind) {
-  const wantsGemini = ENGINE === 'gemini' || (ENGINE === 'auto' && !!process.env.GEMINI_API_KEY);
-  if (wantsGemini && !geminiDown()) {
+  const chain = [];
+  if (geminiOn() && !geminiDown()) chain.push({ id: 'gemini', alt: false, call: callGemini });
+  if (groqOn() && !groqDown()) chain.push({ id: 'groq', alt: false, call: callGroq });
+  if (!pollinationsDown()) chain.push({ id: 'alt', alt: true, call: callPollinations });
+  let lastErr = null;
+  for (const p of chain) {
     try {
-      return { text: await callGemini(it, kind), alt: false };
+      const text = await p.call(it, kind);
+      return { text, alt: p.alt, provider: p.id };
     } catch (e) {
-      // لو جيميني ضرب حده، بنجرب المحرك التاني على نفس الخبر بدل ما نضيع المحاولة
-      if (!/HTTP 429/.test(String(e && e.message))) throw e;
+      lastErr = e;
+      // لو المحرك ده ضرب حده، بنكمل على اللي بعده على نفس الخبر
+      if (!/HTTP 429|FREE_LIMIT/i.test(String((e && e.message) || ''))) throw e;
     }
   }
-  return { text: await callPollinations(it, kind), alt: true };
+  throw lastErr || new Error('مفيش محرك متاح');
 }
 
 /* ---------- تنضيف وفحص ---------- */
@@ -451,11 +501,13 @@ async function pump() {
         try { job.it.body = await articleText(job.it.url); } catch {}
       }
       let usedAlt = false;
+      let usedProvider = '';
       for (let attempt = 0; attempt < 3 && !text; attempt++) {
         try {
           const got = await engineTagged(job.it, job.kind);
           text = got.text;
           usedAlt = got.alt;
+          usedProvider = got.provider || (got.alt ? 'alt' : 'gemini');
         } catch (e) {
           lastErr = e;
           if (e.waitMs) lastAt = Date.now() + Math.max(0, e.waitMs - GAP_MS);
@@ -485,6 +537,8 @@ async function pump() {
       if (ok && job.kind === 'trend' && !groundedTrend(ok, job.it)) ok = '';
       if (!ok) { stats.failed++; if (job.kind === 'trend') rejected.add(job.id); console.warn('[summary] مرفوض ' + job.id); continue; }
       record(Object.assign({ id: job.id }, job.it), ok, job.section, usedAlt);
+      stats.byEngine = stats.byEngine || {};
+      stats.byEngine[usedProvider] = (stats.byEngine[usedProvider] || 0) + 1;
       if (usedAlt) {
         stats.alt = (stats.alt || 0) + 1;
         if (altLogged < 3) { altLogged++; console.log('[alt] ' + job.id + ' | ' + ok.slice(0, 320)); }
@@ -496,7 +550,10 @@ async function pump() {
   } finally {
     busy = false;
     stats.queued = queue.length;
-    stats.paused = enginesDown() ? 'both' : geminiDown() ? 'gemini' : pollinationsDown() ? 'alt' : pausedByLimit ? 'limits' : '';
+    // سبب الوقف يبان بس لو فعلاً مفيش شغل اتكتب والطابور مستني
+    stats.paused = queue.length && written === 0
+      ? (enginesDown() ? 'all' : pausedByLimit ? 'limits' : geminiDown() ? 'gemini' : groqDown() ? 'groq' : pollinationsDown() ? 'alt' : '')
+      : '';
   }
 }
 

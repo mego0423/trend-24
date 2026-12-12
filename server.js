@@ -141,6 +141,8 @@ const server = http.createServer(async (req, res) => {
         paused: summary.stats.paused || '',
         alt: summary.stats.alt || 0,
         perCycle: summary.perCycle(),
+        byEngine: summary.stats.byEngine || {},
+        hasGroq: !!process.env.GROQ_API_KEY,
       };
       return send(res, 200, JSON.stringify(payload), 'application/json', req, { 'cache-control': 'no-store' });
     }
