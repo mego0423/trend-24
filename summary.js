@@ -220,7 +220,14 @@ function engine(it, kind) {
 // نفس المحرك بس بيرجع كمان مين اللي كتب النص (عشان نحجز نص المحرك البديل للمراجعة)
 async function engineTagged(it, kind) {
   const wantsGemini = ENGINE === 'gemini' || (ENGINE === 'auto' && !!process.env.GEMINI_API_KEY);
-  if (wantsGemini && !geminiDown()) return { text: await callGemini(it, kind), alt: false };
+  if (wantsGemini && !geminiDown()) {
+    try {
+      return { text: await callGemini(it, kind), alt: false };
+    } catch (e) {
+      // لو جيميني ضرب حده، بنجرب المحرك التاني على نفس الخبر بدل ما نضيع المحاولة
+      if (!/HTTP 429/.test(String(e && e.message))) throw e;
+    }
+  }
   return { text: await callPollinations(it, kind), alt: true };
 }
 
@@ -396,14 +403,39 @@ function enqueue(it, section, kind) {
   stats.queued = queue.length;
 }
 
+const PER_CYCLE_MAX = Math.max(1, Number(process.env.SUMMARY_PER_CYCLE || 0) || 16);
+let lastPauseLog = 0;
+
 async function pump() {
   if (busy) return;
   busy = true;
+  let written = 0;
+  // نخلط الترندات مع الأخبار عشان ميزانية الدورة تخدم الاتنين
+  if (queue.length > 1) {
+    const trends = queue.filter((j) => j.kind === 'trend');
+    const rest = queue.filter((j) => j.kind !== 'trend');
+    const mixed = [];
+    while (trends.length || rest.length) {
+      if (trends.length) mixed.push(trends.shift());
+      if (rest.length) mixed.push(rest.shift());
+    }
+    queue.length = 0;
+    mixed.forEach((j) => queue.push(j));
+  }
   try {
     while (queue.length) {
+      // ميزانية الدورة: بنوزّع الشغل على مدار اليوم بدل ما نحرق حد المفتاح في أول دقيقة
+      if (written >= PER_CYCLE_MAX) {
+        console.log('[summary] خلصت ميزانية الدورة (' + written + ')، ' + queue.length + ' مستني الدورة الجاية');
+        break;
+      }
       if (enginesDown()) {
         // المحركين وصلوا حدهم: بنوقف لحد الدورة الجاية بدل ما نضرب الطلبات على الفاضي
-        console.warn('[summary] المحركين وصلوا حدهم — وقف مؤقت، ' + queue.length + ' ملخص مستني');
+        if (Date.now() - lastPauseLog > 5 * 60 * 1000) {
+          lastPauseLog = Date.now();
+          console.warn('[summary] المحركين وصلوا حدهم (جيميني ' + (geminiDown() ? 'مقفول' : 'شغال') +
+            ' / البديل ' + (pollinationsDown() ? 'مقفول' : 'شغال') + ') — ' + queue.length + ' ملخص مستني');
+        }
         break;
       }
       const gapMs = (ENGINE === 'gemini' || (ENGINE === 'auto' && process.env.GEMINI_API_KEY)) && !geminiDown() ? GAP_MS : 20000;
@@ -445,11 +477,13 @@ async function pump() {
         if (altLogged < 3) { altLogged++; console.log('[alt] ' + job.id + ' | ' + ok.slice(0, 320)); }
       }
       stats.done++;
+      written++;
       stats.queued = queue.length;
     }
   } finally {
     busy = false;
-    stats.queued = 0;
+    stats.queued = queue.length;
+    stats.paused = enginesDown() ? 'both' : geminiDown() ? 'gemini' : pollinationsDown() ? 'alt' : '';
   }
 }
 
@@ -601,6 +635,7 @@ function decorateTrends(data) {
 
 module.exports = {
   __groundedTrend: groundedTrend,
+  perCycle: () => PER_CYCLE_MAX,
   PROMPT_VERSION, itemId, decorate, decorateTrends, get, recent, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,
   engineName: () => (usingGemini() ? 'gemini' : 'pollinations'),
 };

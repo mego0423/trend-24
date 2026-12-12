@@ -133,7 +133,15 @@ const server = http.createServer(async (req, res) => {
         error: state.error,
         sources: state.data ? (state.data.health || []).filter((h) => !h.internal || (h.ok && h.count > 0)) : [],
       };
-      payload.summary = { engine: summary.engineName(), done: summary.stats.done, failed: summary.stats.failed, queued: summary.stats.queued };
+      payload.summary = {
+        engine: summary.engineName(),
+        done: summary.stats.done,
+        failed: summary.stats.failed,
+        queued: summary.stats.queued,
+        paused: summary.stats.paused || '',
+        alt: summary.stats.alt || 0,
+        perCycle: summary.perCycle(),
+      };
       return send(res, 200, JSON.stringify(payload), 'application/json', req, { 'cache-control': 'no-store' });
     }
 
