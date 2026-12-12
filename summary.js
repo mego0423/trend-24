@@ -464,8 +464,19 @@ async function pump() {
         }
       }
       if (!text) {
+        const limitErr = /429|FREE_LIMIT/i.test(String((lastErr && lastErr.message) || ''));
         stats.failed++;
         console.warn('[summary] ' + (lastErr && lastErr.message ? lastErr.message : 'فشل'));
+        if (limitErr) {
+          // المحركين واصلين حدهم: بنرجّع الشغل للطابور بدل ما نرميه ونضرب طلبات على الفاضي
+          queue.unshift(job);
+          queued.add(job.id);
+          if (Date.now() - lastPauseLog > 5 * 60 * 1000) {
+            lastPauseLog = Date.now();
+            console.warn('[summary] وقف مؤقت بسبب حد المحركين — ' + queue.length + ' ملخص مستني');
+          }
+          break;
+        }
         continue;
       }
       let ok = valid(text);
