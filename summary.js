@@ -410,6 +410,7 @@ async function pump() {
   if (busy) return;
   busy = true;
   let written = 0;
+  let pausedByLimit = false;
   // نخلط الترندات مع الأخبار عشان ميزانية الدورة تخدم الاتنين
   if (queue.length > 1) {
     const trends = queue.filter((j) => j.kind === 'trend');
@@ -471,6 +472,7 @@ async function pump() {
           // المحركين واصلين حدهم: بنرجّع الشغل للطابور بدل ما نرميه ونضرب طلبات على الفاضي
           queue.unshift(job);
           queued.add(job.id);
+          pausedByLimit = true;
           if (Date.now() - lastPauseLog > 5 * 60 * 1000) {
             lastPauseLog = Date.now();
             console.warn('[summary] وقف مؤقت بسبب حد المحركين — ' + queue.length + ' ملخص مستني');
@@ -494,7 +496,7 @@ async function pump() {
   } finally {
     busy = false;
     stats.queued = queue.length;
-    stats.paused = enginesDown() ? 'both' : geminiDown() ? 'gemini' : pollinationsDown() ? 'alt' : '';
+    stats.paused = enginesDown() ? 'both' : geminiDown() ? 'gemini' : pollinationsDown() ? 'alt' : pausedByLimit ? 'limits' : '';
   }
 }
 
