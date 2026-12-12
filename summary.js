@@ -61,7 +61,8 @@ const SYS_TREND = [
   '٦. ممنوع هاشتاج أو إيموجي أو سؤال بلاغي، وممنوع نسخ صياغة المصدر (متاخدش أكتر من ٣ كلمات ورا بعض حرفيًا).',
   '٧. لازم تذكر اسم مصدر واحد على الأقل من العناوين اللي تحت (زي: اليوم السابع، الجزيرة، يلاكورة).',
   '٨. لو العناوين مش واضحة أو مش ليها علاقة بالكلمة، اكتب جملة واحدة بس تقول إن الكلمة داخلة الترند وإن الأخبار المرتبطة بيها لسه مش واضحة، ومتخترعش تفسير.',
-  '٩. اكتب النص بس، من غير عنوان ولا مقدمة ولا كلمة "التفسير".',
+  '٩. لو اسم المصدر مكتوب بحروف إنجليزي، اكتبه زي ما هو بالإنجليزي (مثلاً Variety أو Marca أو BBC) وما تترجمهوش لحروف عربي.',
+  '١٠. اكتب النص بس، من غير عنوان ولا مقدمة ولا كلمة "التفسير".',
 ].join('\n');
 
 function stripHtml(html) {
@@ -525,22 +526,40 @@ function junkTrend(title) {
 
 // التفسير لازم يكون مبني على العناوين المرتبطة نفسها: اسم مصدر منها أو كلمة من عنوانها.
 // لو الموديل كتب كلام من دمّه، النص بيترفض وبنسيب السطر الأمين بداله.
+function normName(x) { return String(x || '').toLowerCase().replace(/[’'`]/g, '').trim(); }
+
 function groundedTrend(text, it) {
   const t = String(text || '');
+  const tl = normName(t);
   const news = ((it && it.news) || []).filter((n) => n && n.title);
   if (!news.length) return false;
+  // 1) اسم المصدر مكتوب في النص — عربي أو لاتيني (حسب Marca / زي ما كتبت BBC)
   const srcHit = news.some((n) => {
     const s = String(n.source || '').trim();
     if (!s) return false;
     const short = s.replace(/^www\./, '').split(/[.\/]/)[0];
-    return t.includes(s) || (short.length >= 3 && t.includes(short));
+    return [s, short, short.replace(/\s+/g, '')].some((c) => c && c.length >= 3 && tl.includes(normName(c)));
   });
   if (srcHit) return true;
+  // 2) كلمة مشتركة بين عنوان الخبر والنص (شغل عربي زي الأول)
   const words = new Set();
   news.forEach((n) => String(n.title).split(/[\s،.,:;؟!()"'«»\-]+/).forEach((w) => { if (w.length >= 4) words.add(w); }));
   let hit = 0;
   words.forEach((w) => { if (t.includes(w)) hit++; });
-  return hit >= 1;
+  if (hit >= 1) return true;
+  // 3) عناوين أجنبية بالكامل: مفيش كلمات عربية تشترك، فبنقبل اسم علم لاتيني
+  //    من المصدر أو من العنوان نفسه (GTA 6، BioShock، Elche...) كدليل ربط
+  const allForeign = news.every((n) => !/[\u0600-\u06FF]/.test(String(n.title)));
+  if (allForeign) {
+    const inText = (String(t).match(/[A-Za-z][A-Za-z0-9&.'-]{2,}/g) || []).map(normName);
+    const pool = new Set();
+    news.forEach((n) => {
+      String(n.source || '').split(/[\s.\/]+/).forEach((w) => { if (w.length >= 3) pool.add(normName(w)); });
+      String(n.title).split(/[\s،.,:;؟!()"'«»\-]+/).forEach((w) => { if (w.length >= 4) pool.add(normName(w)); });
+    });
+    return inText.some((w) => pool.has(w));
+  }
+  return false;
 }
 
 function decorateTrends(data) {
@@ -581,6 +600,7 @@ function decorateTrends(data) {
 }
 
 module.exports = {
+  __groundedTrend: groundedTrend,
   PROMPT_VERSION, itemId, decorate, decorateTrends, get, recent, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,
   engineName: () => (usingGemini() ? 'gemini' : 'pollinations'),
 };
