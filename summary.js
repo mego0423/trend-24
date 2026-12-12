@@ -224,6 +224,15 @@ async function engineTagged(it, kind) {
 }
 
 /* ---------- تنضيف وفحص ---------- */
+// بيقص الجملة الأخيرة لو ناقصة (الموديل ساعات بيقطع نص في الآخر)
+function tidyTail(t) {
+  let x = String(t || '').trim();
+  if (!x) return '';
+  if (/[.!؟…]\s*$/.test(x)) return x;
+  const cut = x.replace(/[^.؟!…]*$/, '').trim();
+  return cut.length >= 120 ? cut : x;
+}
+
 function valid(text) {
   let t = String(text || '')
     .replace(/```[\s\S]*?```/g, ' ')
@@ -244,6 +253,7 @@ function valid(text) {
   if (words < 18 || words > 170) return '';
   if (isExplicit(t)) return '';
   if (t.length > 900) t = t.replace(/[^.؟!]*$/, '').trim() || t.slice(0, 900);
+  t = tidyTail(t);
   return t;
 }
 
@@ -456,7 +466,7 @@ function decorate(data) {
         return;
       }
       const rec = map.get(it.id);
-      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && (!rec.alt || ALT_PUBLISH)) { it.art = rec.x; return; }
+      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && (!rec.alt || ALT_PUBLISH)) { it.art = tidyTail(rec.x); return; }
       if (it.skipSummary) {
         // مفيش مادة حقيقية عن الترند: بنكتب سطر ثابت أمين بدل ملخص مخترع
         record({ id: it.id, title: it.title, url: it.url, source: it.source, image: it.image || '', publishedAt: it.publishedAt },
@@ -556,7 +566,7 @@ function decorateTrends(data) {
         return;
       }
       const rec = map.get(it.id);
-      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it) && (!rec.alt || ALT_PUBLISH)) { it.art = rec.x; it.ready = true; return; }
+      if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it) && (!rec.alt || ALT_PUBLISH)) { it.art = tidyTail(rec.x); it.ready = true; return; }
       it.ready = false;
       // مفيش مادة حقيقية عن الترند: بنسيب السطر الأمين بدل تفسير مخترع
       if (!news.length) return;
