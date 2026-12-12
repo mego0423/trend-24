@@ -234,6 +234,10 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, xml, 'application/xml', req, { 'cache-control': 'public, max-age=600' });
     }
 
+    if (path === '/ads.txt') {
+      return send(res, 200, 'google.com, pub-8574057739280522, DIRECT, f08c47fec0942fa0\n', 'text/plain', req, { 'cache-control': 'public, max-age=3600' });
+    }
+
     if (path === '/robots.txt') {
       return send(res, 200, 'User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ' + (process.env.SITE_URL || 'https://trend-24.onrender.com') + '/sitemap.xml\n', 'text/plain', req);
     }
