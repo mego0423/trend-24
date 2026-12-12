@@ -39,6 +39,7 @@ async function refresh() {
 const LOADING = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="5ghWhs7B9iRHkwOiJdjdFO1eC7kbwzvZ-7CM693ANTc" /><title>ترند ٢٤</title>
+<meta name="robots" content="noindex">
 <meta http-equiv="refresh" content="3">
 <style>body{background:#0a0d12;color:#e9eff7;font-family:Tahoma,sans-serif;display:flex;height:100vh;margin:0;align-items:center;justify-content:center;text-align:center}</style>
 </head><body><div><h1>بنجمع الترند دلوقت…</h1><p style="color:#8b9bb0">ثانية وهتلاقي الصفحة جاهزة</p></div></body></html>`;
@@ -147,7 +148,7 @@ const server = http.createServer(async (req, res) => {
       const id = path.slice(3).replace(/\/+$/, '');
       const cfg = store.load();
       const d = state.data;
-      if (!d) return send(res, 200, LOADING, 'text/html', req);
+      if (!d) return send(res, 503, LOADING, 'text/html', req, { 'retry-after': '30' });
       const v = prepare(d, cfg);
       const trendItems = [].concat(
         v.egypt || [],
@@ -217,7 +218,8 @@ const server = http.createServer(async (req, res) => {
           [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || [], v.facebook || [], trendPages).forEach((x) => {
             if (!x || !x.id || !x.art || !String(x.art).trim() || seen.has(x.id)) return;
             seen.add(x.id);
-            rows.push('  <url><loc>' + base + '/n/' + x.id + '</loc><changefreq>hourly</changefreq><priority>0.7</priority></url>');
+            const lm = x.publishedAt ? new Date(x.publishedAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+            rows.push('  <url><loc>' + base + '/n/' + x.id + '</loc><lastmod>' + lm + '</lastmod><changefreq>hourly</changefreq><priority>0.7</priority></url>');
           });
         }
       } catch {}
@@ -225,7 +227,8 @@ const server = http.createServer(async (req, res) => {
         if (!r || !r.id || seen.has(r.id)) return;
         if (!summary.visible(r, cfg)) return;
         seen.add(r.id);
-        rows.push('  <url><loc>' + base + '/n/' + r.id + '</loc><changefreq>daily</changefreq><priority>0.6</priority></url>');
+        const lm2 = r.p ? new Date(r.p).toISOString().slice(0, 10) : (r.at ? new Date(r.at).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
+        rows.push('  <url><loc>' + base + '/n/' + r.id + '</loc><lastmod>' + lm2 + '</lastmod><changefreq>daily</changefreq><priority>0.6</priority></url>');
       });
       const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
         '  <url><loc>' + base + '/</loc><lastmod>' + new Date().toISOString().slice(0, 10) +
@@ -346,7 +349,7 @@ const server = http.createServer(async (req, res) => {
     if (path === '/admin/action') return redirect(res, '/admin');
 
     if (path === '/') {
-      if (!state.data) return send(res, 200, LOADING, 'text/html', req);
+      if (!state.data) return send(res, 503, LOADING, 'text/html', req, { 'retry-after': '30' });
       return send(res, 200, renderPage(state.data, store.load()), 'text/html', req, { 'cache-control': 'public, max-age=60' });
     }
 
