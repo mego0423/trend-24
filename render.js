@@ -686,7 +686,7 @@ ${ADSENSE}
     <div><h4>الأقسام</h4>${navItems.map((x) => `<a href="${x[0]}">${esc(x[1])}</a>`).join('')}</div>
     <div><h4>الموقع</h4><a href="/sitemap.xml">خريطة الموقع</a><a href="/api/feed">البيانات (JSON)</a><a href="/health">حالة الخدمة</a></div>
   </div>
-  <div class="fline"><span>آخر تحديث ${esc(updated)} بتوقيت القاهرة · ${cfg && cfg.live ? 'بتتحدث لوحدها أول ما تفتح الصفحة' : 'بيتحدث لوحده كل ١٠ دقايق'}</span><span>© ${new Date().getFullYear()} ترند ٢٤ · <a href="/about">عن الموقع</a> · <a href="/privacy">سياسة الخصوصية</a></span></div>
+  <div class="fline"><span>آخر تحديث ${esc(updated)} بتوقيت القاهرة · ${cfg && cfg.live ? 'بتتحدث لوحدها أول ما تفتح الصفحة' : 'بيتحدث لوحده كل ١٠ دقايق'}</span><span>© ${new Date().getFullYear()} ترند ٢٤ · <a href="/about">عن الموقع</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/contact">اتصل بنا</a> · <a href="/privacy">سياسة الخصوصية</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
   ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
 </div></footer>
@@ -928,7 +928,7 @@ ${ADSENSE}
     <p class="updated">آخر تحديث: ${UPDATED}</p>
   </div>
 
-  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/contact">اتصل بنا</a> · <a href="/">الصفحة الرئيسية</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
   ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
 </div>
@@ -998,7 +998,7 @@ ${ADSENSE}
     <p class="updated">آخر تحديث: ${UPDATED}</p>
   </div>
 
-  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/privacy">سياسة الخصوصية</a> · <a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/terms">شروط الاستخدام</a> · <a href="/contact">اتصل بنا</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/">الصفحة الرئيسية</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
 </div>
 </body>
@@ -1134,7 +1134,7 @@ ${ADSENSE}
 
   <p class="artnote">ترند ٢٤ بيجمع الأخبار من مصادرها العامة وبيعيد صياغتها بالعربي في ملخص قصير، وكل خبر ليه لينك للمصدر الأصلي. لو أنت صاحب المحتوى وليك ملاحظة، كلّمنا على <a href="mailto:ahmedm1993eg@gmail.com">ahmedm1993eg@gmail.com</a>.</p>
 
-  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/contact">اتصل بنا</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/">الصفحة الرئيسية</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
   ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
 </div>
@@ -1172,4 +1172,154 @@ ${ADSENSE}
 </html>`;
 }
 
-module.exports = { renderPage, renderPrivacy, renderAbout, renderArticle, renderArticleMissing, prepare, matchesSection, itemKey, esc, CSS };
+
+// صفحة شروط الاستخدام
+function renderTerms(cfg) {
+  cfg = cfg || {};
+  const SITE = process.env.SITE_URL || 'https://trend-24.onrender.com';
+  const UPDATED = new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
+  const CONTACT = 'ahmedm1993eg@gmail.com';
+  const ogImg = SITE + '/og.jpg';
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>شروط الاستخدام | ترند ٢٤ — Trend 24</title>
+<meta name="description" content="شروط استخدام ترند ٢٤: إيه اللي مسموح في استخدام الموقع والمحتوى، وحقوق المصادر، وإزاي بنتعامل مع التصحيح والشكاوى.">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#ffffff">
+${ADSENSE}
+<link rel="canonical" href="${SITE}/terms">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ترند ٢٤ | Trend 24">
+<meta property="og:locale" content="ar_EG">
+<meta property="og:url" content="${SITE}/terms">
+<meta property="og:title" content="شروط الاستخدام | ترند ٢٤">
+<meta property="og:description" content="شروط استخدام الموقع والمحتوى.">
+<meta property="og:image" content="${ogImg}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>${CSS}${LEGAL_CSS}</style><style>${designCss(cfg)}</style>
+</head>
+<body>
+<div class="legalpage">
+  <div class="legalhead">
+    <a class="brand" href="/" aria-label="ترند ٢٤ — الصفحة الرئيسية"><span class="brand-logo">${BRAND_SVG}</span></a>
+    <a class="backlink" href="/">الرجوع للرئيسية</a>
+  </div>
+
+  <h1>شروط الاستخدام</h1>
+  <p class="lead">باستخدامك ترند ٢٤، إنت موافق على الشروط اللي تحت. الشروط دي بسيطة وهدفها إن الموقع يفضل واضح ومفيد للقارئ وللمصادر اللي بنعتمد عليها.</p>
+
+  <div class="legalbox">
+    <h2>١. الموقع بيعرض إيه</h2>
+    <p>ترند ٢٤ بيجمع الترند والأخبار من مصادرها العامة ويعرضها في صفحة واحدة، ومعاها تفسير قصير مكتوب من عندنا بالمصري يشرح الحكاية اللي ورا كل ترند أو خبر. المحتوى الأصلي ملك أصحابه، وكل عنصر فيه لينك للمصدر واسمه مكتوب جنبه.</p>
+
+    <h2>٢. استخدام المحتوى</h2>
+    <p>مسموح لك تقرا وتشارك لينكات صفحات الموقع. مش مسموح تنسخ التفسير اللي بنكتبه وتنشره على إنه شغلك، ولا تعيد نشر المحتوى بشكل آلي أو جماعي، ولا تستخدم الموقع في أي حاجة مخالفة للقانون.</p>
+
+    <h2>٣. دقة المعلومات</h2>
+    <p>إحنا بننقل اللي المصادر بتقوله، وبنكتب التفسير من نص الخبر نفسه من غير ما نخترع أرقام أو أسماء. برضه الأخبار بتتغير، فلو لقيت معلومة قديمة أو غلط، المصدر الأصلي هو المرجع، وإحنا بنصحّح بمجرد ما نعرف.</p>
+
+    <h2>٤. الإعلانات والروابط الخارجية</h2>
+    <p>الموقع بيعرض إعلانات من شبكات إعلانية، وممكن يكون فيه لينكات لمواقع تانية. إحنا مش مسؤولين عن محتوى المواقع التانية ولا عن سياساتها. تفاصيل الكوكيز في <a href="/privacy">سياسة الخصوصية</a>.</p>
+
+    <h2>٥. التصحيح والشكاوى</h2>
+    <p>لو شايف إن خبر غلط، أو إن فيه محتوى مش مناسب، أو إن حاجة من حقك اتستخدمت بشكل غلط، كلّمنا على <a href="mailto:${CONTACT}">${CONTACT}</a> وهنراجع الطلب ونشيل أو نصحّح في أسرع وقت. لو المحتوى بتاعك وطلبك إزالة، بنشيله.</p>
+
+    <h2>٦. تغييرات على الشروط</h2>
+    <p>ممكن نحدّث الشروط دي من وقت للتاني، وآخر تحديث بيبان تحت. استمرارك في استخدام الموقع بعد التحديث معناه إنك موافق على النسخة الجديدة.</p>
+
+    <p class="updated">آخر تحديث: ${UPDATED}</p>
+  </div>
+
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/contact">اتصل بنا</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
+</div>
+</body>
+</html>`;
+}
+
+// صفحة اتصل بنا + فورم بيوصلنا فعلاً
+function renderContact(cfg, opts) {
+  cfg = cfg || {};
+  const SITE = process.env.SITE_URL || 'https://trend-24.onrender.com';
+  const o = opts || {};
+  const CONTACT = 'ahmedm1993eg@gmail.com';
+  const ogImg = SITE + '/og.jpg';
+  const sent = o.sent ? `<div class="legalbox" style="border-color:#16a34a"><h2 style="margin-top:0">وصلتنا رسالتك</h2><p>شكرًا، الرسالة وصلت وهنقراها. لو محتاج رد، اكتب إيميلك في الرسالة وهنرد عليه.</p></div>` : '';
+  const err = o.error ? `<div class="legalbox" style="border-color:#dc2626"><h2 style="margin-top:0">الرسالة مش وصلت</h2><p>${esc(o.error)}</p></div>` : '';
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>اتصل بنا | ترند ٢٤ — Trend 24</title>
+<meta name="description" content="اتصل بترند ٢٤: ابعت تصحيح خبر، اقترح ترند، أو كلّمنا عن أي محتوى أو إعلان على الموقع.">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#ffffff">
+${ADSENSE}
+<link rel="canonical" href="${SITE}/contact">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ترند ٢٤ | Trend 24">
+<meta property="og:locale" content="ar_EG">
+<meta property="og:url" content="${SITE}/contact">
+<meta property="og:title" content="اتصل بنا | ترند ٢٤">
+<meta property="og:description" content="ابعت تصحيح خبر أو اقتراح أو ملاحظة.">
+<meta property="og:image" content="${ogImg}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>${CSS}${LEGAL_CSS}</style><style>${designCss(cfg)}
+.cform{display:grid;gap:10px;margin-top:10px}
+.cform label{font-weight:700;font-size:14px}
+.cform input,.cform textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--card);color:var(--txt)}
+.cform textarea{min-height:140px;resize:vertical}
+.cform button{margin-top:6px;padding:12px 18px;border:0;border-radius:10px;background:var(--hot);color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.hint{font-size:12.5px;color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="legalpage">
+  <div class="legalhead">
+    <a class="brand" href="/" aria-label="ترند ٢٤ — الصفحة الرئيسية"><span class="brand-logo">${BRAND_SVG}</span></a>
+    <a class="backlink" href="/">الرجوع للرئيسية</a>
+  </div>
+
+  <h1>اتصل بنا</h1>
+  <p class="lead">لو لقيت خبر غلط، أو ترند محتاج تفسير، أو عندك ملاحظة على الموقع أو الإعلانات، اكتب لنا من هنا. الرسالة بتوصل لمحرر الموقع مباشرة.</p>
+  ${sent}${err}
+  <div class="legalbox">
+    <h2>ابعت رسالة</h2>
+    <form class="cform" method="post" action="/contact">
+      <label for="cname">اسمك (اختياري)</label>
+      <input id="cname" name="name" maxlength="80" autocomplete="name" placeholder="اسمك">
+      <label for="cemail">إيميلك (لو عايز رد)</label>
+      <input id="cemail" name="email" type="email" maxlength="120" autocomplete="email" placeholder="name@example.com">
+      <label for="cmsg">الرسالة</label>
+      <textarea id="cmsg" name="message" required maxlength="4000" placeholder="اكتب رسالتك هنا…"></textarea>
+      <input type="text" name="site" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+      <button type="submit">ابعت الرسالة</button>
+      <p class="hint">أو على الإيميل مباشرة: <a href="mailto:${CONTACT}">${CONTACT}</a></p>
+    </form>
+  </div>
+
+  <div class="legalbox">
+    <h2>باقي الصفحات</h2>
+    <p><a href="/about">عن ترند ٢٤</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/">الصفحة الرئيسية</a></p>
+  </div>
+
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/privacy">سياسة الخصوصية</a></span></div>
+  <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
+</div>
+</body>
+</html>`;
+}
+
+module.exports = { renderPage, renderPrivacy, renderAbout, renderTerms, renderContact, renderArticle, renderArticleMissing, prepare, matchesSection, itemKey, esc, CSS };

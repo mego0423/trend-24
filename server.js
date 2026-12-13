@@ -3,7 +3,7 @@ const http = require('http');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const { collect } = require('./collect');
-const { renderPage, renderPrivacy, renderAbout, renderArticle, renderArticleMissing, prepare, matchesSection } = require('./render');
+const { renderPage, renderPrivacy, renderAbout, renderTerms, renderContact, renderArticle, renderArticleMissing, prepare, matchesSection } = require('./render');
 const summary = require('./summary');
 const { loginPage, dashboard } = require('./admin');
 const store = require('./store');
@@ -295,6 +295,49 @@ const server = http.createServer(async (req, res) => {
 
     if (path === '/about') {
       return send(res, 200, renderAbout(store.load()), 'text/html', req, { 'cache-control': 'public, max-age=3600' });
+    }
+
+    if (path === '/terms') {
+      return send(res, 200, renderTerms(store.load()), 'text/html', req, { 'cache-control': 'public, max-age=3600' });
+    }
+
+    if (path === '/contact') {
+      const q = new URL(req.url, 'http://x').searchParams;
+      const opts = {};
+      if (q.get('ok')) opts.sent = true;
+      if (q.get('err')) opts.error = String(q.get('err')).slice(0, 200);
+      return send(res, 200, renderContact(store.load(), opts), 'text/html', req, { 'cache-control': 'no-store' });
+    }
+
+    if (path === '/contact' && req.method === 'POST') {
+      // رسالة من القارئ: بتتسجل في ريبو الحالة عشان تظهر للمحرر
+      try {
+        const form = parseForm(await readBody(req));
+        if (form.site) return redirect(res, '/contact?ok=1'); // فخ للبوتات
+        const msg = String(form.message || '').trim();
+        if (msg.length < 5) return redirect(res, '/contact?err=' + encodeURIComponent('اكتب رسالة أطول من كده'));
+        const rec = {
+          at: Date.now(),
+          name: String(form.name || '').slice(0, 80),
+          email: String(form.email || '').slice(0, 120),
+          message: msg.slice(0, 4000),
+          ip: String(ip || '').slice(0, 60),
+        };
+        let list = [];
+        try {
+          const f = await store.ghGetFile('messages.json');
+          if (f && f.text) list = JSON.parse(f.text) || [];
+          if (!Array.isArray(list)) list = [];
+        } catch { list = []; }
+        list.unshift(rec);
+        list = list.slice(0, 500);
+        await store.ghPutFile('messages.json', JSON.stringify(list), 'contact message ' + new Date().toISOString());
+        console.log('[contact] رسالة جديدة من ' + (rec.email || 'بدون إيميل'));
+        return redirect(res, '/contact?ok=1');
+      } catch (e) {
+        console.error('[contact] فشل حفظ الرسالة:', String((e && e.message) || e));
+        return redirect(res, '/contact?err=' + encodeURIComponent('حصلت مشكلة، جرّب تاني أو ابعت على الإيميل'));
+      }
     }
 
     if (path === '/matches') {
