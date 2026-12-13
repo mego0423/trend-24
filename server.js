@@ -175,7 +175,18 @@ const server = http.createServer(async (req, res) => {
         byEngine: summary.stats.byEngine || {},
         hasGroq: !!process.env.GROQ_API_KEY,
         groq: summary.groqBudget(),
-        gate: { heldNoSummary: imgcheck.stats.heldNoSummary, heldNoImage: imgcheck.stats.heldNoImage, checked: imgcheck.stats.checked, ok: imgcheck.stats.ok, bad: imgcheck.stats.bad },
+        gate: {
+          heldNoSummary: imgcheck.stats.heldNoSummary,
+          heldNoImage: imgcheck.stats.heldNoImage,
+          retrying: imgcheck.stats.retrying || 0,
+          itemsOk: imgcheck.stats.itemsOk || 0,
+          total: imgcheck.stats.total || 0,
+          checked: imgcheck.stats.checked,
+          ok: imgcheck.stats.ok,
+          bad: imgcheck.stats.bad,
+          level: imgcheck.state().level,
+          strictRounds: imgcheck.state().strictRounds,
+        },
         geminiKeys: [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean).length,
       };
       return send(res, 200, JSON.stringify(payload), 'application/json', req, { 'cache-control': 'no-store' });

@@ -4,9 +4,20 @@
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36';
 
-const MIN_BYTES = Math.max(1000, Number(process.env.IMG_MIN_BYTES || 0) || 15000);
-const MIN_W = Math.max(1, Number(process.env.IMG_MIN_W || 0) || 400);
-const MIN_H = Math.max(1, Number(process.env.IMG_MIN_H || 0) || 225);
+// مستويين: صارم (الافتراضي) ومخفف لو الصور الكويسة مش موجودة أصلاً
+const LEVELS = {
+  strict: { bytes: 15000, w: 400, h: 225 },
+  loose: { bytes: 8000, w: 320, h: 180 },
+};
+let level = 'strict';
+function limits() {
+  const base = LEVELS[level] || LEVELS.strict;
+  return {
+    bytes: Math.max(1000, Number(process.env.IMG_MIN_BYTES || 0) || base.bytes),
+    w: Math.max(1, Number(process.env.IMG_MIN_W || 0) || base.w),
+    h: Math.max(1, Number(process.env.IMG_MIN_H || 0) || base.h),
+  };
+}
 const MAX_BYTES = 8 * 1024 * 1024;
 const OK_TTL = 6 * 60 * 60 * 1000; // صورة عدت: مش بنعيد فحصها غير بعد ٦ ساعات
 const BAD_TTL = 30 * 60 * 1000; // صورة رسبت: بنعيد المحاولة بعد نص ساعة
@@ -59,7 +70,8 @@ async function verify(url) {
   if (!/^https?:\/\//i.test(u)) return { ok: false, reason: 'not-http' };
   if (BAD_EXT.test(u)) return { ok: false, reason: 'svg-or-ico' };
   if (BAD_URL.test(u)) return { ok: false, reason: 'logo-or-placeholder' };
-  const hit = cache.get(u);
+  const ck = level + '|' + u;
+  const hit = cache.get(ck);
   if (hit && Date.now() - hit.at < (hit.ok ? OK_TTL : BAD_TTL)) return hit;
 
   let out = { at: Date.now(), ok: false, reason: 'fetch-failed' };
@@ -80,13 +92,14 @@ async function verify(url) {
       const buf = Buffer.from(await res.arrayBuffer());
       const d = dims(buf);
       const bytes = buf.length;
+      const lim = limits();
       if (bytes > MAX_BYTES) {
         out = { at: Date.now(), ok: false, reason: 'too-big', bytes };
-      } else if (bytes < MIN_BYTES) {
+      } else if (bytes < lim.bytes) {
         out = { at: Date.now(), ok: false, reason: 'small-file', bytes };
       } else if (!d) {
         out = { at: Date.now(), ok: false, reason: 'no-dims', bytes };
-      } else if (d.w < MIN_W || d.h < MIN_H) {
+      } else if (d.w < lim.w || d.h < lim.h) {
         out = { at: Date.now(), ok: false, reason: 'small-image', bytes, w: d.w, h: d.h };
       } else {
         out = { at: Date.now(), ok: true, reason: '', bytes, w: d.w, h: d.h };
@@ -95,7 +108,7 @@ async function verify(url) {
   } catch (e) {
     out = { at: Date.now(), ok: false, reason: 'error:' + String((e && e.message) || e).slice(0, 40) };
   }
-  cache.set(u, out);
+  cache.set(ck, out);
   return out;
 }
 
@@ -144,18 +157,20 @@ async function verifyAll(data, opts) {
       else {
         it.imgBad = it.image;
         it.image = ''; // بنسيبها فاضية عشان images.fill يجيب صورة الخبر نفسه
+        it.imgTries = (it.imgTries || 0) + 1;
       }
     }
   }
   await Promise.all(Array.from({ length: Math.min(conc, work.length || 1) }, worker));
   // العناصر اللي معندهاش صورة خالص: مرفوضة لحد ما تجيب صورة
-  list.forEach((it) => { if (!it.image && it.imgOk !== true) it.imgOk = false; });
+  list.forEach((it) => { if (!it.image && it.imgOk !== true) { it.imgOk = false; it.imgTries = (it.imgTries || 0) + 1; } });
 
   stats.checked = checked;
   stats.ok = ok;
   stats.bad = checked - ok;
   stats.lastAt = Date.now();
-  return { checked, ok, bad: checked - ok, total: list.length };
+  noteCycle(checked, ok);
+  return { checked, ok, bad: checked - ok, total: list.length, level };
 }
 
 // عدّادات البوابة: كام خبر مستني تفسير وكام مستني صورة
@@ -163,22 +178,51 @@ function countHeld(data) {
   const list = items(data);
   let noSummary = 0;
   let noImage = 0;
+  let retrying = 0;
+  let ok = 0;
   list.forEach((it) => {
     const hasArt = !!(it.art && String(it.art).trim());
     const hasImg = it.imgOk === true;
+    if (hasImg) ok++;
     if (hasArt && !hasImg) noImage++;
     else if (!hasArt && hasImg) noSummary++;
     else if (!hasArt && !hasImg) noImage++; // ولا الاتنين: بيتحسب على الصورة لحد ما التفسير ييجي
+    if (!hasImg && (it.imgTries || 0) > 0) retrying++;
   });
   stats.heldNoSummary = noSummary;
   stats.heldNoImage = noImage;
-  return { heldNoSummary: noSummary, heldNoImage: noImage };
+  stats.retrying = retrying;
+  stats.itemsOk = ok;
+  stats.total = list.length;
+  return { heldNoSummary: noSummary, heldNoImage: noImage, retrying, ok, total: list.length };
 }
+
+// لو أكتر من نص اللي اتفحص رسب دورتين ورا بعض: الفحص صارم زيادة، فبنخففه خطوة
+let strictRounds = 0;
+function noteCycle(checked, ok) {
+  if (checked < 20) return level;
+  const badShare = (checked - ok) / checked;
+  if (badShare > 0.5) {
+    strictRounds++;
+    if (strictRounds >= 2 && level === 'strict') {
+      level = 'loose';
+      console.warn('[gate] الصور الراسبة أكتر من النص دورتين — تخفيف شرط الحجم (320×180 و8KB)');
+    }
+  } else {
+    strictRounds = 0;
+  }
+  return level;
+}
+function state() { return { level, strictRounds, limits: limits() }; }
 
 // قرار سريع من الكاش (لأرشيف بيتعاد نشره): بنقبل بس اللي اتفحص وعدّى
 function cachedOk(url) {
-  const hit = cache.get(String(url || '').trim());
-  return !!(hit && hit.ok && Date.now() - hit.at < OK_TTL);
+  const u = String(url || '').trim();
+  for (const lv of ['strict', 'loose']) {
+    const hit = cache.get(lv + '|' + u);
+    if (hit && hit.ok && Date.now() - hit.at < OK_TTL) return true;
+  }
+  return false;
 }
 
-module.exports = { verify, verifyAll, countHeld, cachedOk, dims, stats, cache, itemsOf: items };
+module.exports = { verify, verifyAll, countHeld, cachedOk, dims, stats, cache, itemsOf: items, state, noteCycle };
