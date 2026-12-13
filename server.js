@@ -29,27 +29,32 @@ async function warmImageCache() {
 }
 
 // بوابة النشر: تفسير أول، بعدين فحص الصورة، وبعد كده النشر
-async function gateImages(data) {
+// الفحص السريع: بنتأكد من الصور الموجودة بس (بالكاش بتاع آخر مرة)، من غير ما نستنى جلب صور جديدة.
+// كده الصفحة تبقى جاهزة في ثواني بعد أي restart، وجلب الصور الناقصة يكمّل في الخلفية
+async function gateVerify(data) {
   try {
     const res = await imgcheck.verifyAll(data, { limit: 260, concurrency: 12 });
-    // اللي اتشالت صورته عشان كانت وحشة: بنحاول نجيب صورة الخبر نفسه، والأولوية لللي تفسيره جاهز
-    const pri = (it) => (it.__sec === 'news' ? 0 : it.__sec === 'games' || it.__sec === 'worldnews' ? 1 : 2);
-    const need = imgcheck.itemsOf(data)
-      .filter((it) => !it.image)
-      .sort((a, b) => pri(a) - pri(b))
-      .slice(0, 80);
-    if (need.length) {
-      const got = await images.fill(need, { limit: 80, concurrency: 6 });
-      // اللي لسه من غير صورة أو جاب صورة رسبت: بيتمسح تاني عشان ميتنشرش
-      for (const it of need) {
-        if (!it.image) { it.imgOk = false; continue; }
-        const v = await imgcheck.verify(it.image);
-        it.imgOk = !!v.ok;
-        it.imgReason = v.reason || '';
-        if (!v.ok) { it.imgBad = it.image; it.image = ''; }
-      }
-      if (got) console.log('[gate] صور جديدة: ' + got + ' | فحص: ' + res.checked + ' ناجح ' + res.ok);
+    imgcheck.countHeld(data);
+    return res;
+  } catch (e) {
+    console.error('[gate] فشل فحص الصور:', String((e && e.message) || e));
+    return { checked: 0, ok: 0, bad: 0 };
+  }
+}
+
+// جلب صور للعناصر الناقصة + إعادة فحصها (بيشتغل في الخلفية بعد ما الصفحة تظهر)
+async function gateFill(data, need) {
+  try {
+    if (!need || !need.length) return;
+    const got = await images.fill(need, { limit: 80, concurrency: 6 });
+    for (const it of need) {
+      if (!it.image) { it.imgOk = false; continue; }
+      const v = await imgcheck.verify(it.image);
+      it.imgOk = !!v.ok;
+      it.imgReason = v.reason || '';
+      if (!v.ok) { it.imgBad = it.image; it.image = ''; }
     }
+    if (got) console.log('[gate] صور جديدة: ' + got);
     imgcheck.countHeld(data);
     if (Date.now() - lastCacheSave > 20 * 60 * 1000) {
       lastCacheSave = Date.now();
@@ -58,8 +63,13 @@ async function gateImages(data) {
         .catch((e) => console.error('[gate] كاش الصور مش اتحفظ:', String((e && e.message) || e)));
     }
   } catch (e) {
-    console.error('[gate] فشل فحص الصور:', String((e && e.message) || e));
+    console.error('[gate] فشل جلب الصور:', String((e && e.message) || e));
   }
+}
+
+function needsImage(data) {
+  const pri = (it) => (it.__sec === 'news' ? 0 : it.__sec === 'games' || it.__sec === 'worldnews' ? 1 : 2);
+  return imgcheck.itemsOf(data).filter((it) => !it.image).sort((a, b) => pri(a) - pri(b)).slice(0, 80);
 }
 
 async function refresh() {
@@ -68,13 +78,40 @@ async function refresh() {
   const t0 = Date.now();
   try {
     const data = await collect();
-    await gateImages(data);
+    await gateVerify(data);
+    // العناصر اللي محتاجة صورة بنجيبها بعد ما الصفحة تظهر، مش قبلها
+    const pending = needsImage(data);
+    // بنحتفظ بالصفوف الأصلية: decorate بيستبدل المصفوفة بالعناصر الجاهزة بس،
+    // فلو استدعيناه تاني بعد جلب الصور محتاجين الأصل عشان العناصر اللي بقت جاهزة ترجع
+    const raw = {
+      news: data.news, worldNews: data.worldNews, gameNews: data.gameNews,
+      social: data.social, facebook: data.facebook,
+      gamesNews: data.games && data.games.news,
+    };
     summary.decorate(data);
     summary.decorateTrends(data);
     data.updatedAt = Date.now();
     state.data = data;
     state.at = Date.now();
     state.error = null;
+    if (pending.length) {
+      gateFill(data, pending)
+        .then(() => {
+          // بعد ما صور جديدة توصل: بنعيد ترتيب الصفحة عشان العناصر اللي بقت جاهزة تظهر
+          data.news = raw.news;
+          data.worldNews = raw.worldNews;
+          data.gameNews = raw.gameNews;
+          data.social = raw.social;
+          data.facebook = raw.facebook;
+          if (data.games && raw.gamesNews) data.games.news = raw.gamesNews;
+          summary.decorate(data);
+          summary.decorateTrends(data);
+          data.updatedAt = Date.now();
+          state.data = data;
+          console.log('[gate] الصفحة اتحدّثت بعد جلب الصور');
+        })
+        .catch(() => {});
+    }
     const bad = data.health.filter((h) => !h.ok).map((h) => h.name);
     console.log('[refresh] ok in ' + (Date.now() - t0) + 'ms | egypt=' + data.egypt.length +
       ' arab=' + data.arab.length + ' news=' + data.news.length + ' wiki=' + data.wiki.length +
