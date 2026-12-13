@@ -169,8 +169,17 @@ async function callPollinations(it, kind) {
   return c;
 }
 
-async function callGemini(it, kind) {
-  const key = process.env.GEMINI_API_KEY;
+// مفتاحين جيميني (مشروعين مختلفين) = حصتين في اليوم
+function geminiKeys() {
+  return [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean);
+}
+const geminiKey429 = [0, 0];
+const geminiKeyBlockedUntil = [0, 0];
+
+async function callGemini(it, kind, keyIdx) {
+  const keys = geminiKeys();
+  const idx = typeof keyIdx === 'number' ? keyIdx : 0;
+  const key = keys[idx];
   if (!key) throw new Error('gemini: مفيش مفتاح');
   const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
@@ -187,11 +196,11 @@ async function callGemini(it, kind) {
   let j = null;
   try { j = JSON.parse(raw); } catch { throw new Error('gemini: رد مش JSON'); }
   if (res.status === 429) {
-    // تعدينا حد الطلبات: نهدى شوية، ولو تكرر بنحوّل للمحرك التاني مؤقتاً
-    gemini429++;
-    if (gemini429 >= 3) {
-      geminiBlockedUntil = Date.now() + GEMINI_COOLDOWN_MS;
-      console.warn('[summary] gemini 429 x' + gemini429 + ' — تحويل مؤقت للمحرك المجاني التاني');
+    // المفتاح ده خلص: بنقفله ونكمل على المفتاح التاني أو المحرك اللي بعده
+    geminiKey429[idx] = (geminiKey429[idx] || 0) + 1;
+    if (geminiKey429[idx] >= 3) {
+      geminiKeyBlockedUntil[idx] = Date.now() + GEMINI_COOLDOWN_MS;
+      console.warn('[summary] مفتاح جيميني ' + (idx + 1) + ' ضرب حده — تحويل للمفتاح/المحرك التالي');
     }
     throw Object.assign(new Error('gemini: HTTP 429'), { waitMs: 20000 });
   }
@@ -199,26 +208,29 @@ async function callGemini(it, kind) {
   const c = j && j.candidates && j.candidates[0] && j.candidates[0].content &&
     j.candidates[0].content.parts && j.candidates[0].content.parts.map((p) => p.text || '').join(' ');
   if (!c) throw new Error('gemini: رد فاضي');
-  gemini429 = 0;
+  geminiKey429[idx] = 0;
   return c;
 }
 
 // لو مفتاح جيميني ضرب حده (429) بنحوّل مؤقتاً للمحرك المجاني التاني بدل ما الطابور يقف
-let gemini429 = 0;
-let geminiBlockedUntil = 0;
 const GEMINI_COOLDOWN_MS = 30 * 60 * 1000;
 let pollinations429 = 0;
 let pollinationsBlockedUntil = 0;
 let groq429 = 0;
 let groqBlockedUntil = 0;
-function geminiDown() { return Date.now() < geminiBlockedUntil; }
+function geminiDown() {
+  const keys = geminiKeys();
+  if (!keys.length) return true;
+  return keys.every((_, i) => Date.now() < (geminiKeyBlockedUntil[i] || 0));
+}
+function geminiKeyUsable(i) { return !!geminiKeys()[i] && Date.now() >= (geminiKeyBlockedUntil[i] || 0); }
 function pollinationsDown() { return Date.now() < pollinationsBlockedUntil; }
 function groqDown() { return Date.now() < groqBlockedUntil; }
 function enginesDown() {
   const usable = [geminiOn() && !geminiDown(), groqOn() && !groqDown(), !pollinationsDown()];
   return !usable.some(Boolean);
 }
-function geminiOn() { return ENGINE === 'gemini' || (ENGINE === 'auto' && !!process.env.GEMINI_API_KEY); }
+function geminiOn() { return ENGINE === 'gemini' || (ENGINE === 'auto' && geminiKeys().length > 0); }
 function groqOn() { return !!process.env.GROQ_API_KEY; }
 
 // Groq: واجهة متوافقة مع OpenAI، وحصتها المجانية أوسع بكتير من جيميني
@@ -256,7 +268,10 @@ async function callGroq(it, kind) {
   return c;
 }
 function engine(it, kind) {
-  if (geminiOn() && !geminiDown()) return callGemini(it, kind);
+  if (geminiOn()) {
+    const i = geminiKeys().findIndex((_, idx) => geminiKeyUsable(idx));
+    if (i >= 0) return callGemini(it, kind, i);
+  }
   if (groqOn() && !groqDown()) return callGroq(it, kind);
   return callPollinations(it, kind);
 }
@@ -264,7 +279,11 @@ function engine(it, kind) {
 // سلسلة المحركات: جيميني (أعلى جودة) → Groq (حصة أوسع) → المحرك البديل
 async function engineTagged(it, kind) {
   const chain = [];
-  if (geminiOn() && !geminiDown()) chain.push({ id: 'gemini', alt: false, call: callGemini });
+  if (geminiOn()) {
+    geminiKeys().forEach((k, i) => {
+      if (geminiKeyUsable(i)) chain.push({ id: 'gemini' + (i + 1), alt: false, call: (it2, kind2) => callGemini(it2, kind2, i) });
+    });
+  }
   if (groqOn() && !groqDown()) chain.push({ id: 'groq', alt: false, call: callGroq });
   if (!pollinationsDown()) chain.push({ id: 'alt', alt: true, call: callPollinations });
   let lastErr = null;
