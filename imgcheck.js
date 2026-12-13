@@ -64,6 +64,14 @@ function dims(buf) {
   return null;
 }
 
+// بعض المصادر بتدي نسخة صغيرة في الـ RSS، وفي نفس المسار نسخة كبيرة:
+// BBC مثلاً /ace/standard/240/ بتبقى /ace/standard/800/ بنفس الصورة. بنرفّع الحجم قبل الفحص
+function upgrade(url) {
+  const u = String(url || '');
+  const bbc = u.replace(/\/(standard|ace|news|ic)\/(240|320|480|640)\//i, '/$1/800/');
+  return bbc;
+}
+
 // الفحص نفسه: طلب واحد للصورة، وبنقرا أول جزء منها ونقيسه
 async function verify(url) {
   const u = String(url || '').trim();
@@ -149,6 +157,8 @@ async function verifyAll(data, opts) {
   async function worker() {
     while (i < work.length) {
       const it = work[i++];
+      const up = upgrade(it.image);
+      if (up !== it.image) it.image = up;
       const v = await verify(it.image);
       checked++;
       it.imgOk = !!v.ok;
@@ -225,4 +235,4 @@ function cachedOk(url) {
   return false;
 }
 
-module.exports = { verify, verifyAll, countHeld, cachedOk, dims, stats, cache, itemsOf: items, state, noteCycle };
+module.exports = { verify, verifyAll, countHeld, cachedOk, dims, stats, cache, itemsOf: items, state, noteCycle, upgrade };
