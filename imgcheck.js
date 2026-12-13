@@ -1,0 +1,184 @@
+'use strict';
+// فحص صورة الخبر قبل النشر: لازم صورة حقيقية، بحجم معقول، ومش شعار ولا بيكسل تتبع.
+// قاعدة أحمد: مفيش خبر يتنشر من غير تفسير ومن غير صورة كويسة.
+
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36';
+
+const MIN_BYTES = Math.max(1000, Number(process.env.IMG_MIN_BYTES || 0) || 15000);
+const MIN_W = Math.max(1, Number(process.env.IMG_MIN_W || 0) || 400);
+const MIN_H = Math.max(1, Number(process.env.IMG_MIN_H || 0) || 225);
+const MAX_BYTES = 8 * 1024 * 1024;
+const OK_TTL = 6 * 60 * 60 * 1000; // صورة عدت: مش بنعيد فحصها غير بعد ٦ ساعات
+const BAD_TTL = 30 * 60 * 1000; // صورة رسبت: بنعيد المحاولة بعد نص ساعة
+
+const cache = new Map(); // url -> { at, ok, reason, w, h, bytes }
+const stats = { checked: 0, ok: 0, bad: 0, heldNoSummary: 0, heldNoImage: 0, lastAt: 0 };
+
+// شعارات وأيقونات وأفاتارات وبيكسلات: مالهاش لازمة كصورة خبر
+const BAD_URL = /(\/logo|\/logos?\/|sprite|favicon|placeholder|\/icon[s]?\/|\/avatar|default[-_]?(image|img|thumb)|blank\.(gif|png)|pixel\.(gif|png)|spacer\.(gif|png)|1x1|transparent\.(gif|png))(\?|$|\/)/i;
+const BAD_EXT = /\.(svg|ico)(\?|$)/i;
+
+function dims(buf) {
+  try {
+    if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8) {
+      let i = 2;
+      while (i + 9 < buf.length) {
+        if (buf[i] !== 0xff) { i++; continue; }
+        const m = buf[i + 1];
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+          return { w: buf.readUInt16BE(i + 7), h: buf.readUInt16BE(i + 5) };
+        }
+        if (m === 0xd8 || m === 0xd9) { i += 2; continue; }
+        const len = buf.readUInt16BE(i + 2);
+        if (len < 2) break;
+        i += 2 + len;
+      }
+      return null;
+    }
+    if (buf.length > 24 && buf.slice(0, 8).toString('hex') === '89504e470d0a1a0a') {
+      return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+    }
+    if (buf.length > 30 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') {
+      const kind = buf.slice(12, 16).toString('ascii');
+      if (kind === 'VP8X') return { w: 1 + buf.readUIntLE(24, 3), h: 1 + buf.readUIntLE(27, 3) };
+      if (kind === 'VP8 ') return { w: buf.readUInt16LE(26) & 0x3fff, h: buf.readUInt16LE(28) & 0x3fff };
+      if (kind === 'VP8L') { const b = buf.readUInt32LE(21); return { w: (b & 0x3fff) + 1, h: ((b >> 14) & 0x3fff) + 1 }; }
+    }
+    if (buf.length > 10 && buf.slice(0, 3).toString('ascii') === 'GIF') {
+      return { w: buf.readUInt16LE(6), h: buf.readUInt16LE(8) };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+// الفحص نفسه: طلب واحد للصورة، وبنقرا أول جزء منها ونقيسه
+async function verify(url) {
+  const u = String(url || '').trim();
+  if (!/^https?:\/\//i.test(u)) return { ok: false, reason: 'not-http' };
+  if (BAD_EXT.test(u)) return { ok: false, reason: 'svg-or-ico' };
+  if (BAD_URL.test(u)) return { ok: false, reason: 'logo-or-placeholder' };
+  const hit = cache.get(u);
+  if (hit && Date.now() - hit.at < (hit.ok ? OK_TTL : BAD_TTL)) return hit;
+
+  let out = { at: Date.now(), ok: false, reason: 'fetch-failed' };
+  try {
+    const res = await fetch(u, {
+      headers: { 'user-agent': UA, 'accept': 'image/*,*/*;q=0.8', 'accept-language': 'ar,en;q=0.8' },
+      signal: AbortSignal.timeout(12000),
+      redirect: 'follow',
+    });
+    const ct = String(res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok) {
+      out = { at: Date.now(), ok: false, reason: 'http-' + res.status };
+    } else if (!/^image\//.test(ct)) {
+      out = { at: Date.now(), ok: false, reason: 'not-image:' + ct.slice(0, 24) };
+    } else if (/svg/.test(ct)) {
+      out = { at: Date.now(), ok: false, reason: 'svg' };
+    } else {
+      const buf = Buffer.from(await res.arrayBuffer());
+      const d = dims(buf);
+      const bytes = buf.length;
+      if (bytes > MAX_BYTES) {
+        out = { at: Date.now(), ok: false, reason: 'too-big', bytes };
+      } else if (bytes < MIN_BYTES) {
+        out = { at: Date.now(), ok: false, reason: 'small-file', bytes };
+      } else if (!d) {
+        out = { at: Date.now(), ok: false, reason: 'no-dims', bytes };
+      } else if (d.w < MIN_W || d.h < MIN_H) {
+        out = { at: Date.now(), ok: false, reason: 'small-image', bytes, w: d.w, h: d.h };
+      } else {
+        out = { at: Date.now(), ok: true, reason: '', bytes, w: d.w, h: d.h };
+      }
+    }
+  } catch (e) {
+    out = { at: Date.now(), ok: false, reason: 'error:' + String((e && e.message) || e).slice(0, 40) };
+  }
+  cache.set(u, out);
+  return out;
+}
+
+// بيمشي على الشجرة كلها: أي عنصر عنده لينك وصورة بيتفحص
+function items(data) {
+  if (!data || typeof data !== 'object') return [];
+  const out = [];
+  const seen = new Set();
+  const add = (sec) => (v) => {
+    if (!v || typeof v !== 'object' || seen.has(v) || !v.url) return;
+    seen.add(v);
+    v.__sec = sec;
+    out.push(v);
+  };
+  const addAll = (a, sec) => { if (Array.isArray(a)) a.forEach(add(sec)); };
+  addAll(data.egypt, 'trend');
+  (data.arab || []).forEach((c) => addAll(c && c.trends, 'trend'));
+  (data.world || []).forEach((c) => addAll(c && c.trends, 'trend'));
+  addAll(data.news, 'news');
+  addAll(data.games && data.games.news, 'games');
+  addAll(data.gameNews, 'games');
+  addAll(data.worldNews, 'worldnews');
+  addAll(data.social, 'social');
+  addAll(data.facebook, 'facebook');
+  addAll(data.matches, 'match');
+  return out;
+}
+
+// الفحص للدورة: بيحط imgOk على كل عنصر، وبيمسح الصورة الوحشة عشان images.fill يجيب غيرها
+async function verifyAll(data, opts) {
+  const list = items(data);
+  const limit = Math.max(1, (opts && opts.limit) || 90);
+  const conc = Math.max(1, (opts && opts.concurrency) || 8);
+  const work = list.filter((it) => it.image).slice(0, limit);
+  let i = 0;
+  let checked = 0;
+  let ok = 0;
+  async function worker() {
+    while (i < work.length) {
+      const it = work[i++];
+      const v = await verify(it.image);
+      checked++;
+      it.imgOk = !!v.ok;
+      it.imgReason = v.reason || '';
+      if (v.ok) ok++;
+      else {
+        it.imgBad = it.image;
+        it.image = ''; // بنسيبها فاضية عشان images.fill يجيب صورة الخبر نفسه
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(conc, work.length || 1) }, worker));
+  // العناصر اللي معندهاش صورة خالص: مرفوضة لحد ما تجيب صورة
+  list.forEach((it) => { if (!it.image && it.imgOk !== true) it.imgOk = false; });
+
+  stats.checked = checked;
+  stats.ok = ok;
+  stats.bad = checked - ok;
+  stats.lastAt = Date.now();
+  return { checked, ok, bad: checked - ok, total: list.length };
+}
+
+// عدّادات البوابة: كام خبر مستني تفسير وكام مستني صورة
+function countHeld(data) {
+  const list = items(data);
+  let noSummary = 0;
+  let noImage = 0;
+  list.forEach((it) => {
+    const hasArt = !!(it.art && String(it.art).trim());
+    const hasImg = it.imgOk === true;
+    if (hasArt && !hasImg) noImage++;
+    else if (!hasArt && hasImg) noSummary++;
+    else if (!hasArt && !hasImg) noImage++; // ولا الاتنين: بيتحسب على الصورة لحد ما التفسير ييجي
+  });
+  stats.heldNoSummary = noSummary;
+  stats.heldNoImage = noImage;
+  return { heldNoSummary: noSummary, heldNoImage: noImage };
+}
+
+// قرار سريع من الكاش (لأرشيف بيتعاد نشره): بنقبل بس اللي اتفحص وعدّى
+function cachedOk(url) {
+  const hit = cache.get(String(url || '').trim());
+  return !!(hit && hit.ok && Date.now() - hit.at < OK_TTL);
+}
+
+module.exports = { verify, verifyAll, countHeld, cachedOk, dims, stats, cache, itemsOf: items };

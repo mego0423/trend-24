@@ -146,7 +146,7 @@ async function wikiThumb(q) {
   if (Date.now() > wikiBlockedUntil) {
     try {
       const api = 'https://ar.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&gsrsearch=' +
-        encodeURIComponent(q) + '&prop=pageimages&piprop=thumbnail&pithumbsize=480&pilicense=any';
+        encodeURIComponent(q) + '&prop=pageimages&piprop=thumbnail&pithumbsize=800&pilicense=any';
       const res = await fetch(api, { headers: { 'user-agent': UA_WIKI }, signal: AbortSignal.timeout(6000) });
       if (res.status === 429 || res.status === 503) {
         wikiBlockedUntil = Date.now() + 10 * 60 * 1000;
@@ -183,7 +183,7 @@ async function ytThumb(q) {
       const re = /"videoId":"([\w-]{11})"/g;
       let m;
       while ((m = re.exec(html)) && ids.length < 4) if (ids.indexOf(m[1]) < 0) ids.push(m[1]);
-      if (ids.length) img = 'https://i.ytimg.com/vi/' + ids[0] + '/mqdefault.jpg';
+      if (ids.length) img = 'https://i.ytimg.com/vi/' + ids[0] + '/maxresdefault.jpg';
     }
   } catch {
     img = '';

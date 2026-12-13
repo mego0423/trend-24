@@ -2,6 +2,7 @@
 // ملخصات عربية لكل خبر + أرشيف الصفحات (عشان اللينكات اللي اتشيرت تفضل شغالة)
 const { isExplicit } = require('./filter');
 const store = require('./store');
+const imgcheck = require('./imgcheck');
 
 /* ---------- id ثابت لكل خبر (نفس الحساب في السيرفر والمتصفح) ---------- */
 function itemId(url) {
@@ -706,13 +707,15 @@ function decorate(data) {
   // قاعدة أحمد: مفيش خبر يتنشر من غير تفسيره المكتوب.
   // اللي تفسيره لسه بيتكتب مبيظهرش في الرئيسية ومش بياخد صفحة، وبنكمّل المكان
   // بأحدث أخبار من الأرشيف عندها تفسير كامل (آخر ٢٤ ساعة بس عشان ميبقاش قديم).
+  // قاعدة أحمد: مفيش خبر ينشر غير لما يكون عنده تفسير + صورة حقيقية عدّت الفحص
   const publishable = (arr, section, min) => {
-    const list = (arr || []).filter((it) => it && it.art && String(it.art).trim());
+    const list = (arr || []).filter((it) => it && it.art && String(it.art).trim() && it.imgOk === true);
     const have = new Set(list.map((it) => it.id));
     if (list.length >= min) return list;
     const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
     const pad = recent(120).filter((r) => r && r.id && r.x && String(r.x).trim() &&
-      (!r.alt || ALT_PUBLISH) && r.sec === section && !have.has(r.id) && (r.at || 0) >= dayAgo);
+      (!r.alt || ALT_PUBLISH) && r.sec === section && !have.has(r.id) && (r.at || 0) >= dayAgo &&
+      imgcheck.cachedOk(r.i));
     pad.slice(0, min - list.length).forEach((r) => {
       have.add(r.id);
       list.push({

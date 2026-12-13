@@ -11,6 +11,36 @@ const store = require('./store');
 const PORT = process.env.PORT || 3000;
 const REFRESH_MIN = Number(process.env.REFRESH_MINUTES || 10);
 const state = { data: null, at: 0, error: null, refreshing: false };
+const imgcheck = require('./imgcheck');
+const images = require('./images');
+
+// بوابة النشر: تفسير أول، بعدين فحص الصورة، وبعد كده النشر
+async function gateImages(data) {
+  try {
+    const res = await imgcheck.verifyAll(data, { limit: 140, concurrency: 10 });
+    // اللي اتشالت صورته عشان كانت وحشة: بنحاول نجيب صورة الخبر نفسه، والأولوية لللي تفسيره جاهز
+    const pri = (it) => (it.__sec === 'news' ? 0 : it.__sec === 'games' || it.__sec === 'worldnews' ? 1 : 2);
+    const need = imgcheck.itemsOf(data)
+      .filter((it) => !it.image)
+      .sort((a, b) => pri(a) - pri(b))
+      .slice(0, 80);
+    if (need.length) {
+      const got = await images.fill(need, { limit: 80, concurrency: 6 });
+      // اللي لسه من غير صورة أو جاب صورة رسبت: بيتمسح تاني عشان ميتنشرش
+      for (const it of need) {
+        if (!it.image) { it.imgOk = false; continue; }
+        const v = await imgcheck.verify(it.image);
+        it.imgOk = !!v.ok;
+        it.imgReason = v.reason || '';
+        if (!v.ok) { it.imgBad = it.image; it.image = ''; }
+      }
+      if (got) console.log('[gate] صور جديدة: ' + got + ' | فحص: ' + res.checked + ' ناجح ' + res.ok);
+    }
+    imgcheck.countHeld(data);
+  } catch (e) {
+    console.error('[gate] فشل فحص الصور:', String((e && e.message) || e));
+  }
+}
 
 async function refresh() {
   if (state.refreshing) return;
@@ -18,6 +48,7 @@ async function refresh() {
   const t0 = Date.now();
   try {
     const data = await collect();
+    await gateImages(data);
     summary.decorate(data);
     summary.decorateTrends(data);
     data.updatedAt = Date.now();
@@ -144,6 +175,7 @@ const server = http.createServer(async (req, res) => {
         byEngine: summary.stats.byEngine || {},
         hasGroq: !!process.env.GROQ_API_KEY,
         groq: summary.groqBudget(),
+        gate: { heldNoSummary: imgcheck.stats.heldNoSummary, heldNoImage: imgcheck.stats.heldNoImage, checked: imgcheck.stats.checked, ok: imgcheck.stats.ok, bad: imgcheck.stats.bad },
         geminiKeys: [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean).length,
       };
       return send(res, 200, JSON.stringify(payload), 'application/json', req, { 'cache-control': 'no-store' });
@@ -229,6 +261,7 @@ const server = http.createServer(async (req, res) => {
           );
           [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || [], v.facebook || [], trendPages).forEach((x) => {
             if (!x || !x.id || !x.art || !String(x.art).trim() || seen.has(x.id)) return;
+            if (!imgcheck.cachedOk(x.image)) return;
             seen.add(x.id);
             const lm = x.publishedAt ? new Date(x.publishedAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
             rows.push('  <url><loc>' + base + '/n/' + x.id + '</loc><lastmod>' + lm + '</lastmod><changefreq>hourly</changefreq><priority>0.7</priority></url>');
@@ -238,6 +271,7 @@ const server = http.createServer(async (req, res) => {
       summary.recent(120).forEach((r) => {
         if (!r || !r.id || seen.has(r.id)) return;
         if (!summary.visible(r, cfg)) return;
+        if (!imgcheck.cachedOk(r.i)) return;
         seen.add(r.id);
         const lm2 = r.p ? new Date(r.p).toISOString().slice(0, 10) : (r.at ? new Date(r.at).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
         rows.push('  <url><loc>' + base + '/n/' + r.id + '</loc><lastmod>' + lm2 + '</lastmod><changefreq>daily</changefreq><priority>0.6</priority></url>');
