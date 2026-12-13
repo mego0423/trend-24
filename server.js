@@ -70,10 +70,13 @@ async function refresh() {
 const LOADING = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="5ghWhs7B9iRHkwOiJdjdFO1eC7kbwzvZ-7CM693ANTc" /><title>ترند ٢٤</title>
-<meta name="robots" content="noindex">
-<meta http-equiv="refresh" content="3">
-<style>body{background:#0a0d12;color:#e9eff7;font-family:Tahoma,sans-serif;display:flex;height:100vh;margin:0;align-items:center;justify-content:center;text-align:center}</style>
-</head><body><div><h1>بنجمع الترند دلوقت…</h1><p style="color:#8b9bb0">ثانية وهتلاقي الصفحة جاهزة</p></div></body></html>`;
+<link rel="canonical" href="https://trend-24.onrender.com/" />
+<meta http-equiv="refresh" content="2">
+<style>body{background:#fff;color:#111;font-family:Tahoma,sans-serif;display:flex;min-height:100vh;margin:0;align-items:center;justify-content:center;text-align:center}
+h1{font-size:24px;margin:0 0 8px}b{color:#d32f2f}p{color:#555;font-size:14px;margin:6px 0}a{color:#d32f2f}</style>
+</head><body><div><h1><b>ترند ٢٤</b> | Trend 24</h1>
+<p>بنجهّز الصفحة دلوقت، ثانية وهتلاقيها جاهزة.</p>
+<p><a href="/">اضغط هنا لو الصفحة مفتحتش لوحدها</a></p></div></body></html>`;
 
 function cookies(req) {
   const out = {};
@@ -193,7 +196,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (path === '/api/feed') {
-      if (!state.data) return send(res, 503, JSON.stringify({ error: 'not ready' }), 'application/json', req);
+      if (!state.data) {
+        return send(res, 200, JSON.stringify({
+          ready: false, updatedAt: null, egypt: [], arab: [], world: [], news: [], worldNews: [],
+          gameNews: [], social: [], facebook: [], wiki: [], gamesTop: [], fixtures: [], health: [],
+        }), 'application/json', req, { 'cache-control': 'no-store' });
+      }
       const d = prepare(state.data, store.load());
       d.updatedAt = state.data.updatedAt;
       return send(res, 200, JSON.stringify(d), 'application/json', req);
@@ -202,8 +210,8 @@ const server = http.createServer(async (req, res) => {
     if (path.startsWith('/n/')) {
       const id = path.slice(3).replace(/\/+$/, '');
       const cfg = store.load();
-      const d = state.data;
-      if (!d) return send(res, 503, LOADING, 'text/html', req, { 'retry-after': '30' });
+      // لو لسه مفيش داتا لايف: بنعرض المقال من الأرشيف بدل صفحة انتظار
+      const d = state.data || { egypt: [], arab: [], world: [], news: [], worldNews: [], gameNews: [], social: [], facebook: [], wiki: [], gamesTop: [] };
       const v = prepare(d, cfg);
       const trendItems = [].concat(
         v.egypt || [],
@@ -406,7 +414,7 @@ const server = http.createServer(async (req, res) => {
     if (path === '/admin/action') return redirect(res, '/admin');
 
     if (path === '/') {
-      if (!state.data) return send(res, 503, LOADING, 'text/html', req, { 'retry-after': '30' });
+      if (!state.data) return send(res, 200, LOADING, 'text/html', req, { 'cache-control': 'no-store' });
       return send(res, 200, renderPage(state.data, store.load()), 'text/html', req, { 'cache-control': 'public, max-age=60' });
     }
 
