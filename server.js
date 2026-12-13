@@ -143,6 +143,7 @@ const server = http.createServer(async (req, res) => {
         perCycle: summary.perCycle(),
         byEngine: summary.stats.byEngine || {},
         hasGroq: !!process.env.GROQ_API_KEY,
+        groq: summary.groqBudget(),
         geminiKeys: [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean).length,
       };
       return send(res, 200, JSON.stringify(payload), 'application/json', req, { 'cache-control': 'no-store' });

@@ -227,11 +227,59 @@ function geminiKeyUsable(i) { return !!geminiKeys()[i] && Date.now() >= (geminiK
 function pollinationsDown() { return Date.now() < pollinationsBlockedUntil; }
 function groqDown() { return Date.now() < groqBlockedUntil; }
 function enginesDown() {
-  const usable = [geminiOn() && !geminiDown(), groqOn() && !groqDown(), !pollinationsDown()];
+  const usable = [geminiOn() && !geminiDown(), groqOn() && !groqDown() && groqBudgetLeft(), !pollinationsDown()];
   return !usable.some(Boolean);
 }
 function geminiOn() { return ENGINE === 'gemini' || (ENGINE === 'auto' && geminiKeys().length > 0); }
 function groqOn() { return !!process.env.GROQ_API_KEY; }
+
+// حصة Groq المجانية: ١٠٠٠ طلب و٢٠٠ ألف توكن في اليوم. بنحسبها بنفسنا عشان الطابور
+// ميضربش الحد ويرجع 429 من عندهم، وبنحجز هامش أمان ٥٪
+const GROQ_RPD = Math.max(1, Number(process.env.GROQ_RPD || 0) || 1000);
+const GROQ_TPD = Math.max(1, Number(process.env.GROQ_TPD || 0) || 200000);
+const BUDGET_MARGIN = 0.95;
+const REFRESH_MIN = Math.max(3, Number(process.env.REFRESH_MINUTES || 0) || 10);
+const AVG_TOK_DEFAULT = 1800; // متوسط توكنات الملخص الواحد قبل ما نقيس الحقيقي
+
+let budgetDay = new Date().toISOString().slice(0, 10);
+let groqReq = 0;
+let groqTok = 0;
+let tokSamples = 0;
+let tokSum = 0;
+
+function budgetReset() {
+  const k = new Date().toISOString().slice(0, 10);
+  if (k !== budgetDay) { budgetDay = k; groqReq = 0; groqTok = 0; tokSamples = 0; tokSum = 0; }
+}
+function groqReqLeft() { budgetReset(); return Math.max(0, Math.floor(GROQ_RPD * BUDGET_MARGIN) - groqReq); }
+function groqTokLeft() { budgetReset(); return Math.max(0, Math.floor(GROQ_TPD * BUDGET_MARGIN) - groqTok); }
+function avgTokPerItem() { return tokSamples ? Math.round(tokSum / tokSamples) : AVG_TOK_DEFAULT; }
+// كام ملخص لسه نقدر نكتبه على Groq النهاردة: الأقل بين حد الطلبات وحد التوكنات
+function groqItemsLeft() { return Math.min(groqReqLeft(), Math.floor(groqTokLeft() / avgTokPerItem())); }
+function groqBudgetLeft() { return groqReqLeft() > 0 && groqTokLeft() >= avgTokPerItem(); }
+function minutesLeftToday() {
+  const now = new Date();
+  return Math.max(1, 24 * 60 - (now.getHours() * 60 + now.getMinutes()));
+}
+// ميزانية الدورة: جيميني لو شغال بياخد الدورة كلها، ولو مقفول بنوزّع حصة Groq على باقي اليوم
+function cycleCap() {
+  if (!groqOn() || !groqBudgetLeft()) return PER_CYCLE_MAX;
+  if (geminiOn() && !geminiDown()) return PER_CYCLE_MAX;
+  const cyclesLeft = Math.max(1, Math.ceil(minutesLeftToday() / REFRESH_MIN));
+  return Math.max(1, Math.min(PER_CYCLE_MAX, Math.floor(groqItemsLeft() / cyclesLeft)));
+}
+function groqBudget() {
+  budgetReset();
+  return {
+    day: budgetDay,
+    requests: groqReq,
+    tokens: groqTok,
+    reqLimit: Math.floor(GROQ_RPD * BUDGET_MARGIN),
+    tokLimit: Math.floor(GROQ_TPD * BUDGET_MARGIN),
+    itemsLeft: groqItemsLeft(),
+    avgTokens: avgTokPerItem(),
+  };
+}
 
 // Groq: واجهة متوافقة مع OpenAI، وحصتها المجانية أوسع بكتير من جيميني
 async function callGroq(it, kind) {
@@ -265,6 +313,11 @@ async function callGroq(it, kind) {
   const c = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
   if (!c) throw new Error('groq: رد فاضي');
   groq429 = 0;
+  // بنحسب اللي Groq بيقوله عن استهلاكه الفعلي، مش تقديرات من عندنا
+  const u = (j && j.usage) || {};
+  const tok = Number(u.total_tokens || 0);
+  groqReq++;
+  if (tok) { groqTok += tok; tokSamples++; tokSum += tok; }
   return c;
 }
 function engine(it, kind) {
@@ -272,7 +325,7 @@ function engine(it, kind) {
     const i = geminiKeys().findIndex((_, idx) => geminiKeyUsable(idx));
     if (i >= 0) return callGemini(it, kind, i);
   }
-  if (groqOn() && !groqDown()) return callGroq(it, kind);
+  if (groqOn() && !groqDown() && groqBudgetLeft()) return callGroq(it, kind);
   return callPollinations(it, kind);
 }
 // نفس المحرك بس بيرجع كمان مين اللي كتب النص (عشان نحجز نص المحرك البديل للمراجعة)
@@ -284,7 +337,7 @@ async function engineTagged(it, kind) {
       if (geminiKeyUsable(i)) chain.push({ id: 'gemini' + (i + 1), alt: false, call: (it2, kind2) => callGemini(it2, kind2, i) });
     });
   }
-  if (groqOn() && !groqDown()) chain.push({ id: 'groq', alt: false, call: callGroq });
+  if (groqOn() && !groqDown() && groqBudgetLeft()) chain.push({ id: 'groq', alt: false, call: callGroq });
   if (!pollinationsDown()) chain.push({ id: 'alt', alt: true, call: callPollinations });
   let lastErr = null;
   for (const p of chain) {
@@ -495,8 +548,9 @@ async function pump() {
   try {
     while (queue.length) {
       // ميزانية الدورة: بنوزّع الشغل على مدار اليوم بدل ما نحرق حد المفتاح في أول دقيقة
-      if (written >= PER_CYCLE_MAX) {
-        console.log('[summary] خلصت ميزانية الدورة (' + written + ')، ' + queue.length + ' مستني الدورة الجاية');
+      const cap = cycleCap();
+      if (written >= cap) {
+        console.log('[summary] خلصت ميزانية الدورة (' + written + '/' + cap + ')، ' + queue.length + ' مستني الدورة الجاية');
         break;
       }
       if (enginesDown()) {
@@ -724,7 +778,8 @@ function decorateTrends(data) {
 
 module.exports = {
   __groundedTrend: groundedTrend,
-  perCycle: () => PER_CYCLE_MAX,
+  perCycle: () => cycleCap(),
+  groqBudget,
   PROMPT_VERSION, itemId, decorate, decorateTrends, get, recent, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,
   engineName: () => (usingGemini() ? 'gemini' : 'pollinations'),
 };
