@@ -235,4 +235,37 @@ function cachedOk(url) {
   return false;
 }
 
-module.exports = { verify, verifyAll, countHeld, cachedOk, dims, stats, cache, itemsOf: items, state, noteCycle, upgrade };
+// كاش الفحص بيتحفظ على ريبو الحالة عشان أول دورة بعد أي restart تبقى دافية
+// من غير ما نعيد فحص نفس الصور تاني (ده اللي كان بيطوّل البداية الباردة لـ ٧٠ ثانية)
+const CACHE_FILE = process.env.IMG_CACHE_FILE || 'imgcache.json';
+const CACHE_MAX = 900;
+
+function exportCache() {
+  const now = Date.now();
+  const rows = [];
+  for (const [k, v] of cache.entries()) {
+    if (!v || now - v.at > OK_TTL) continue;
+    const i = k.indexOf('|');
+    rows.push({ l: k.slice(0, i), u: k.slice(i + 1), ok: v.ok ? 1 : 0, r: v.reason || '', w: v.w || 0, h: v.h || 0, b: v.bytes || 0, at: v.at });
+  }
+  rows.sort((a, b) => b.at - a.at);
+  return JSON.stringify({ v: 1, at: now, rows: rows.slice(0, CACHE_MAX) });
+}
+
+function importCache(text) {
+  let j = null;
+  try { j = JSON.parse(text); } catch { return 0; }
+  if (!j || !Array.isArray(j.rows)) return 0;
+  const now = Date.now();
+  let n = 0;
+  for (const r of j.rows) {
+    if (!r || !r.u || !r.l) continue;
+    if (now - (r.at || 0) > OK_TTL) continue;
+    cache.set(r.l + '|' + r.u, { at: r.at || now, ok: !!r.ok, reason: r.r || '', w: r.w, h: r.h, bytes: r.b });
+    n++;
+  }
+  return n;
+}
+
+module.exports = { verify, verifyAll, countHeld, cachedOk, dims, stats, cache, itemsOf: items, state, noteCycle, upgrade, exportCache, importCache, CACHE_FILE };
+

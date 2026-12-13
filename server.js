@@ -14,6 +14,20 @@ const state = { data: null, at: 0, error: null, refreshing: false };
 const imgcheck = require('./imgcheck');
 const images = require('./images');
 
+// كاش فحص الصور: بنقراه من ريبو الحالة قبل أول دورة، فالصفحة تبقى جاهزة بسرعة بعد أي restart
+let lastCacheSave = 0;
+async function warmImageCache() {
+  try {
+    const f = await store.ghGetFile(imgcheck.CACHE_FILE);
+    if (f && f.text) {
+      const n = imgcheck.importCache(f.text);
+      if (n) console.log('[gate] كاش الصور: ' + n + ' صورة من آخر مرة');
+    }
+  } catch (e) {
+    console.error('[gate] كاش الصور مش اتقري:', String((e && e.message) || e));
+  }
+}
+
 // بوابة النشر: تفسير أول، بعدين فحص الصورة، وبعد كده النشر
 async function gateImages(data) {
   try {
@@ -37,6 +51,12 @@ async function gateImages(data) {
       if (got) console.log('[gate] صور جديدة: ' + got + ' | فحص: ' + res.checked + ' ناجح ' + res.ok);
     }
     imgcheck.countHeld(data);
+    if (Date.now() - lastCacheSave > 20 * 60 * 1000) {
+      lastCacheSave = Date.now();
+      store.ghPutFile(imgcheck.CACHE_FILE, imgcheck.exportCache(), 'imgcache ' + new Date().toISOString())
+        .then(() => console.log('[gate] كاش الصور اتحفظ'))
+        .catch((e) => console.error('[gate] كاش الصور مش اتحفظ:', String((e && e.message) || e)));
+    }
   } catch (e) {
     console.error('[gate] فشل فحص الصور:', String((e && e.message) || e));
   }
@@ -429,6 +449,9 @@ store.hydrate().then(() => store.ensurePassword());
 server.listen(PORT, () => {
   console.log('trend-24 on http://localhost:' + PORT + ' (refresh every ' + REFRESH_MIN + ' min)');
 });
-summary.loadArchive().catch(() => {}).then(() => refresh()).then(() => setInterval(refresh, Math.max(3, REFRESH_MIN) * 60 * 1000));
+warmImageCache()
+  .then(() => summary.loadArchive().catch(() => {}))
+  .then(() => refresh())
+  .then(() => setInterval(refresh, Math.max(3, REFRESH_MIN) * 60 * 1000));
 
 process.on('SIGTERM', () => server.close(() => process.exit(0)));
