@@ -217,6 +217,10 @@ const GEMINI_COOLDOWN_MS = 30 * 60 * 1000;
 let pollinations429 = 0;
 let pollinationsBlockedUntil = 0;
 let groq429 = 0;
+// آخر خطأ من Groq يبان في /health عشان مفتاح غلط أو موديل اتقفل ميتخباش ورا أصفار
+let groqLastError = '';
+let groqLastErrAt = 0;
+let groqModel = '';
 let groqBlockedUntil = 0;
 function geminiDown() {
   const keys = geminiKeys();
@@ -278,6 +282,9 @@ function groqBudget() {
     tokLimit: Math.floor(GROQ_TPD * BUDGET_MARGIN),
     itemsLeft: groqItemsLeft(),
     avgTokens: avgTokPerItem(),
+    model: groqModel || GROQ_MODELS()[0],
+    lastError: groqLastError,
+    lastErrorAt: groqLastErrAt,
   };
 }
 
@@ -290,9 +297,14 @@ async function callGroq(it, kind) {
   let lastErr = null;
   for (const model of models) {
     try {
-      return await groqOnce(key, model, it, kind);
+      const out = await groqOnce(key, model, it, kind);
+      groqModel = model;
+      groqLastError = '';
+      return out;
     } catch (e) {
       lastErr = e;
+      groqLastError = String((e && e.message) || e).slice(0, 160);
+      groqLastErrAt = Date.now();
       if (!/HTTP 404|model_not_found/i.test(String((e && e.message) || ''))) throw e;
       console.warn('[summary] groq: الموديل ' + model + ' مش موجود، بنجرب اللي بعده');
     }
