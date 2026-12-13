@@ -17,7 +17,7 @@ const images = require('./images');
 // بوابة النشر: تفسير أول، بعدين فحص الصورة، وبعد كده النشر
 async function gateImages(data) {
   try {
-    const res = await imgcheck.verifyAll(data, { limit: 140, concurrency: 10 });
+    const res = await imgcheck.verifyAll(data, { limit: 260, concurrency: 12 });
     // اللي اتشالت صورته عشان كانت وحشة: بنحاول نجيب صورة الخبر نفسه، والأولوية لللي تفسيره جاهز
     const pri = (it) => (it.__sec === 'news' ? 0 : it.__sec === 'games' || it.__sec === 'worldnews' ? 1 : 2);
     const need = imgcheck.itemsOf(data)
