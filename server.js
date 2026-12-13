@@ -301,7 +301,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, renderTerms(store.load()), 'text/html', req, { 'cache-control': 'public, max-age=3600' });
     }
 
-    if (path === '/contact') {
+    if (path === '/contact' && req.method !== 'POST') {
       const q = new URL(req.url, 'http://x').searchParams;
       const opts = {};
       if (q.get('ok')) opts.sent = true;
