@@ -395,6 +395,11 @@ const server = http.createServer(async (req, res) => {
         const lm2 = r.p ? new Date(r.p).toISOString().slice(0, 10) : (r.at ? new Date(r.at).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
         rows.push('  <url><loc>' + base + '/n/' + r.id + '</loc><lastmod>' + lm2 + '</lastmod><changefreq>daily</changefreq><priority>0.6</priority></url>');
       });
+      // صفحات ثابتة لازم تبان للزوار ولجوجل
+      const today0 = new Date().toISOString().slice(0, 10);
+      [['/about', '0.5'], ['/privacy', '0.3'], ['/terms', '0.3'], ['/contact', '0.4']].forEach((pp) => {
+        rows.push('  <url><loc>' + base + pp[0] + '</loc><lastmod>' + today0 + '</lastmod><changefreq>monthly</changefreq><priority>' + pp[1] + '</priority></url>');
+      });
       const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
         '  <url><loc>' + base + '/</loc><lastmod>' + new Date().toISOString().slice(0, 10) +
         '</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>\n' +
