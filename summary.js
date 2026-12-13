@@ -729,6 +729,7 @@ function decorate(data) {
   data.worldNews = publishable(data.worldNews, 'worldnews', 6);
   if (data.games) data.games.news = publishable(data.games.news, 'games', 6);
   data.facebook = publishable(data.facebook, 'facebook', 0);
+  data.social = publishable(data.social, 'social', 0);
   return data;
 }
 
