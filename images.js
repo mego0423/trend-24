@@ -136,7 +136,7 @@ function fallbackArt(seed) {
 }
 
 // صورة من ويكيبيديا العربية لو الترند شخصية أو حدث معروف
-const UA_WIKI = 'Trend24Bot/1.0 (https://trend-24.onrender.com; contact: admin@trend-24.onrender.com)';
+const UA_WIKI = 'Trend24Bot/1.0 (https://trend24news.vercel.app; contact: admin@trend24news.vercel.app)';
 let wikiBlockedUntil = 0;
 async function wikiThumb(q) {
   const key = 'wiki:' + q;

@@ -146,7 +146,7 @@ async function newsFrom(source) {
 }
 
 // ويكيبيديا بترفض الطلبات الكتير من نفس الـ IP (429)، فبنبعت UA واضح، طلب واحد في المرة، وبإعادة محاولة
-const UA_WIKI = 'Trend24Bot/1.0 (https://trend-24.onrender.com; contact: admin@trend-24.onrender.com)';
+const UA_WIKI = 'Trend24Bot/1.0 (https://trend24news.vercel.app; contact: admin@trend24news.vercel.app)';
 let wikiChain = Promise.resolve();
 let wiki429 = 0;
 function wikiQueue(fn) {

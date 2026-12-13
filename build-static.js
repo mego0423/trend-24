@@ -48,5 +48,6 @@ function redirects() {
   fs.copyFileSync(path.join(__dirname, 'app-client.js'), path.join(outDir, 'app.js'));
   const heroSrc = path.join(__dirname, 'hero.jpg');
   if (fs.existsSync(heroSrc)) fs.copyFileSync(heroSrc, path.join(outDir, 'hero.jpg'));
+  ['ads.txt','robots.txt','sitemap.xml'].forEach((f) => { const src = path.join(__dirname, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(outDir, f)); });
   console.log('wrote public/: index.html ' + Math.round(html.length / 1024) + ' KB, app.js, _redirects (' + redirects().split('\n').length + ' rules)');
 })();

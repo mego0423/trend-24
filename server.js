@@ -127,7 +127,7 @@ async function refresh() {
 const LOADING = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="5ghWhs7B9iRHkwOiJdjdFO1eC7kbwzvZ-7CM693ANTc" /><title>ترند ٢٤</title>
-<link rel="canonical" href="https://trend-24.onrender.com/" />
+<link rel="canonical" href="https://trend24news.vercel.app/" />
 <meta http-equiv="refresh" content="2">
 <style>body{background:#fff;color:#111;font-family:Tahoma,sans-serif;display:flex;min-height:100vh;margin:0;align-items:center;justify-content:center;text-align:center}
 h1{font-size:24px;margin:0 0 8px}b{color:#d32f2f}p{color:#555;font-size:14px;margin:6px 0}a{color:#d32f2f}</style>
@@ -366,7 +366,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (path === '/sitemap.xml') {
-      const base = process.env.SITE_URL || 'https://trend-24.onrender.com';
+      const base = process.env.SITE_URL || 'https://trend24news.vercel.app';
       const cfg = store.load();
       const seen = new Set();
       const rows = [];
@@ -412,7 +412,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (path === '/robots.txt') {
-      return send(res, 200, 'User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ' + (process.env.SITE_URL || 'https://trend-24.onrender.com') + '/sitemap.xml\n', 'text/plain', req);
+      return send(res, 200, 'User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ' + (process.env.SITE_URL || 'https://trend24news.vercel.app') + '/sitemap.xml\n', 'text/plain', req);
     }
 
     // ---------- admin ----------
