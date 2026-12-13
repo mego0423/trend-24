@@ -728,6 +728,7 @@ function decorate(data) {
   data.news = publishable(data.news, 'news', 16);
   data.worldNews = publishable(data.worldNews, 'worldnews', 6);
   if (data.games) data.games.news = publishable(data.games.news, 'games', 6);
+  if (Array.isArray(data.gameNews)) data.gameNews = publishable(data.gameNews, 'games', 6);
   data.facebook = publishable(data.facebook, 'facebook', 0);
   data.social = publishable(data.social, 'social', 0);
   return data;
