@@ -285,7 +285,28 @@ function groqBudget() {
 async function callGroq(it, kind) {
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new Error('groq: مفيش مفتاح');
-  const model = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+  // موديلات Groq بتتغير: llama-3.3-70b-versatile بقى Enterprise وبيرجع 404، فبنجرب اللي بعده
+  const models = GROQ_MODELS();
+  let lastErr = null;
+  for (const model of models) {
+    try {
+      return await groqOnce(key, model, it, kind);
+    } catch (e) {
+      lastErr = e;
+      if (!/HTTP 404|model_not_found/i.test(String((e && e.message) || ''))) throw e;
+      console.warn('[summary] groq: الموديل ' + model + ' مش موجود، بنجرب اللي بعده');
+    }
+  }
+  throw lastErr || new Error('groq: مفيش موديل شغال');
+}
+function GROQ_MODELS() {
+  const one = String(process.env.GROQ_MODEL || '').trim();
+  if (one) return [one];
+  const list = String(process.env.GROQ_MODELS || '').trim();
+  if (list) return list.split(',').map((s) => s.trim()).filter(Boolean);
+  return ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+}
+async function groqOnce(key, model, it, kind) {
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
@@ -309,7 +330,11 @@ async function callGroq(it, kind) {
     if (groq429 >= 3) groqBlockedUntil = Date.now() + 10 * 60 * 1000;
     throw Object.assign(new Error('groq: HTTP 429'), { waitMs: m ? Math.ceil(Number(m[1]) * 1000) : 20000 });
   }
-  if (!res.ok) throw new Error('groq: HTTP ' + res.status);
+  if (!res.ok) {
+    const em = String((j && j.error && (j.error.message || j.error.code || j.error.type)) || '');
+    const modelGone = res.status === 404 || /model|not.?found|decommission/i.test(em);
+    throw new Error(modelGone ? 'groq: model_not_found ' + res.status : 'groq: HTTP ' + res.status);
+  }
   const c = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
   if (!c) throw new Error('groq: رد فاضي');
   groq429 = 0;
