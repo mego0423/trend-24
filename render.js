@@ -524,7 +524,7 @@ function renderPage(data, cfg) {
     ['#egypt', 'ترند مصر', s.egypt],
     ['#matches', 'مباريات اليوم', s.matches],
     ['#news', 'أخبار', s.news],
-    ['#social', 'ترند السوشيال', s.social],
+    ['#social', 'ترند السوشيال', s.social && (d.social.length || d.facebook.length)],
     ['#games', 'الألعاب', s.games],
     ['#wiki', 'الأكثر قراءة', s.wiki],
     ['#world', 'ترند الأجانب', s.world],
@@ -618,7 +618,7 @@ ${ADSENSE}
 
   ${s.matches ? matchesSection(d.fixtures) : ''}
 
-  ${s.arab && d.arab.length ? `<section class="sec" id="sec-arab">
+  ${s.arab ? `<section class="sec" id="sec-arab">
     <h2 class="sec-t" id="arab">ترند الخليج العربي <em>${d.arab.length} دولة</em></h2>
     <div class="chips" id="chips">
       ${d.arab.map((c, i) => `<button class="chip${i === 0 ? ' on' : ''}" data-code="${c.code}">${esc(c.name)}</button>`).join('')}
@@ -631,12 +631,12 @@ ${ADSENSE}
     </div>`).join('')}
   </section>` : ''}
 
-  ${s.news && d.news.length ? `<section class="sec" id="sec-news">
+  ${s.news ? `<section class="sec" id="sec-news">
     <h2 class="sec-t" id="news">أخبار دلوقت <em>${d.news.length} خبر</em></h2>
-    <ul class="list">${d.news.slice(0, 14).map(newsItem).join('')}</ul>
+    ${d.news.length ? `<ul class="list">${d.news.slice(0, 14).map(newsItem).join('')}</ul>` : '<p class="sub">الأخبار بتتحدث دلوقت…</p>'}
   </section>` : ''}
 
-  ${s.games && (d.gamesTop.length || d.gameNews.length) ? `<section class="sec" id="sec-games">
+  ${s.games ? `<section class="sec" id="sec-games">
     <h2 class="sec-t" id="games">الألعاب <em>ستيم</em></h2>
     <p class="sub">الألعاب اللي الناس بتلعبها دلوقت على ستيم، وآخر أخبار الجيمنج.</p>
     ${d.gamesTop.length ? `<div class="games">${d.gamesTop.map((g) => `
@@ -647,7 +647,7 @@ ${ADSENSE}
     ${d.gameNews.length ? `<ul class="list" style="margin-top:12px">${d.gameNews.slice(0, 8).map(newsItem).join('')}</ul>` : ''}
   </section>` : ''}
 
-  ${s.world && (d.world.length || d.worldNews.length) ? `<section class="sec" id="sec-world">
+  ${s.world ? `<section class="sec" id="sec-world">
     <h2 class="sec-t" id="world">بعد كده: ترند الأجانب <em>Google Trends</em></h2>
     ${d.world.map((c) => `<div class="cblock">
       <h3>${esc(c.name)} <em>${c.trends.length} ترند</em></h3>
@@ -662,7 +662,7 @@ ${ADSENSE}
       <div class="wt2">مباشر دلوقت</div>
       <div class="wbody">${liveNow.slice(0, 6).map((m) => `<div class="srow"><b>●</b><span class="nm">${esc(m.home)} × ${esc(m.away)}</span><span class="v">${m.score && m.score.h != null ? m.score.h + '-' + m.score.a : ''} ${esc(m.kickoff)}</span></div>`).join('')}</div>
     </div>` : ''}
-    ${s.wiki && d.wiki.length ? `<div class="wcard" id="wiki">
+    ${s.wiki ? `<div class="wcard" id="wiki">
       <div class="wt2">الأكثر قراءة على ويكيبيديا</div>
       <div class="wbody"><div class="wiki">${d.wiki.slice(0, 8).map((w) => `
         <a class="witem" href="${esc(w.url)}" target="_blank" rel="noopener">
