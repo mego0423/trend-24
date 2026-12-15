@@ -281,7 +281,8 @@ const server = http.createServer(async (req, res) => {
       else {
         const rec = summary.get(id);
         if (rec && rec.x && summary.visible(rec, cfg)) {
-          it = { id: rec.id, title: rec.t, url: rec.u, source: rec.s, image: rec.i, publishedAt: rec.p, section: rec.sec, art: rec.x };
+          // السجلات في الأرشيف مش متخزن فيها id، فبنستخدم id اللي جاي من اللينك نفسه
+          it = { id, title: rec.t, url: rec.u, source: rec.s, image: rec.i, publishedAt: rec.p, section: rec.sec, art: rec.x };
         }
       }
       // مفيش نشر من غير تفسير: الصفحة مش بتظهر غير لما النص يكون مكتوب وجاهز
