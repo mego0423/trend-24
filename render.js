@@ -29,7 +29,7 @@ function ago(ts) {
 // كود أدسنس (ca-pub) — لازم يكون في <head> كل صفحة عشان جوجل تتأكد إن الموقع بتاعنا
 const ADSENSE = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8574057739280522" crossorigin="anonymous"></script>';
 
-const SITE_URL = process.env.SITE_URL || 'https://trend24news.vercel.app';
+const SITE_URL = process.env.SITE_URL || 'https://trend-24.onrender.com';
 function shareUrl(title, url) { return 'https://wa.me/?text=' + encodeURIComponent(title + '\n' + SITE_URL + '/'); }
 function clock(ts) {
   try { return new Date(ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }); }
@@ -517,7 +517,7 @@ function renderPage(data, cfg) {
   const secondary = top.slice(1);
   const updated = clock(d.updatedAt);
   const s = d.sections;
-  const SITE = process.env.SITE_URL || 'https://trend24news.vercel.app';
+  const SITE = process.env.SITE_URL || 'https://trend-24.onrender.com';
   const today = new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Cairo' });
 
   const navItems = [
@@ -864,7 +864,7 @@ const LEGAL_CSS = `
 
 function renderPrivacy(cfg) {
   cfg = cfg || {};
-  const SITE = process.env.SITE_URL || 'https://trend24news.vercel.app';
+  const SITE = process.env.SITE_URL || 'https://trend-24.onrender.com';
   const CONTACT = 'ahmedm1993eg@gmail.com';
   const UPDATED = '١٠ ديسمبر ٢٠٢٦';
   const ogImg = SITE + '/og.jpg';
@@ -939,7 +939,7 @@ ${ADSENSE}
 /* ---------- عن الموقع ---------- */
 function renderAbout(cfg) {
   cfg = cfg || {};
-  const SITE = process.env.SITE_URL || 'https://trend24news.vercel.app';
+  const SITE = process.env.SITE_URL || 'https://trend-24.onrender.com';
   const CONTACT = 'ahmedm1993eg@gmail.com';
   const UPDATED = '١١ ديسمبر ٢٠٢٦';
   const ogImg = SITE + '/og.jpg';
@@ -1047,7 +1047,7 @@ function splitHook(text) {
 function renderArticle(it, cfg, opts) {
   opts = opts || {};
   cfg = cfg || {};
-  const SITE = process.env.SITE_URL || 'https://trend24news.vercel.app';
+  const SITE = process.env.SITE_URL || 'https://trend-24.onrender.com';
   const pageUrl = SITE + '/n/' + it.id;
   const secLabel = SECTION_LABEL[it.section] || 'أخبار';
   const text = String(it.art || it.summary || '').trim();
@@ -1176,7 +1176,7 @@ ${ADSENSE}
 // صفحة شروط الاستخدام
 function renderTerms(cfg) {
   cfg = cfg || {};
-  const SITE = process.env.SITE_URL || 'https://trend24news.vercel.app';
+  const SITE = process.env.SITE_URL || 'https://trend-24.onrender.com';
   const UPDATED = new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
   const CONTACT = 'ahmedm1993eg@gmail.com';
   const ogImg = SITE + '/og.jpg';
@@ -1247,7 +1247,7 @@ ${ADSENSE}
 // صفحة اتصل بنا + فورم بيوصلنا فعلاً
 function renderContact(cfg, opts) {
   cfg = cfg || {};
-  const SITE = process.env.SITE_URL || 'https://trend24news.vercel.app';
+  const SITE = process.env.SITE_URL || 'https://trend-24.onrender.com';
   const o = opts || {};
   const CONTACT = 'ahmedm1993eg@gmail.com';
   const ogImg = SITE + '/og.jpg';
