@@ -577,13 +577,30 @@ const queued = new Set();
 const rejected = new Set(); // ترند اتكتب عنه كلام مش مبني على مصادره: مش بنعيد المحاولة عليه
 let busy = false;
 let lastAt = 0;
-const stats = { done: 0, failed: 0, queued: 0 };
+const stats = { done: 0, failed: 0, queued: 0, heldNoBody: 0 };
+// صفوف اتأجلت لأن نص المقال الأصلي مش متاح: مش بنعيد المحاولة عليها كل دورة
+const bodyMiss = new Map();
+
+// نص المقال الأصلي: لازم يكون فيه كلام حقيقي، مش عنوان ولا وصف سطر واحد
+function bodyUsable(body) {
+  const t = String(body || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.length >= 180;
+}
+
+// المادة اللي التفسير هيتكتب منها: نص المقال، أو على الأقل مقتطف حقيقي من المصدر (مش عنوان)
+function materialOk(it) {
+  if (bodyUsable(it && it.body)) return true;
+  const ex = String((it && it.summary) || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return ex.length >= 120;
+}
 
 function enqueue(it, section, kind) {
   const id = it.id || itemId(it.url);
   const have = map.get(id);
   if (have && have.x && (have.v || 0) >= PROMPT_VERSION) return;
   if (queued.has(id) || rejected.has(id) || queue.length >= MAX_QUEUE) return;
+  const missAt = bodyMiss.get(id);
+  if (missAt && Date.now() - missAt < 20 * 60 * 1000) return; // نص المقال مش بييجي: بنستنى قبل ما نعيد
   queued.add(id);
   queue.push({
     id, section, kind: kind || 'news',
@@ -645,6 +662,14 @@ async function pump() {
       if (!job.it.body) {
         try { job.it.body = await articleText(job.it.url); } catch {}
       }
+      // قاعدة أحمد: مفيش تفسير جديد من غير نص المقال الأصلي
+      if (!materialOk(job.it)) {
+        stats.heldNoBody = (stats.heldNoBody || 0) + 1;
+        bodyMiss.set(job.id, Date.now());
+        console.warn('[summary] اتأجل ' + job.id + ': نص المقال الأصلي مش متاح');
+        continue;
+      }
+      bodyMiss.delete(job.id);
       let usedAlt = false;
       let usedProvider = '';
       for (let attempt = 0; attempt < 3 && !text; attempt++) {
@@ -817,6 +842,29 @@ function groundedTrend(text, it) {
   return false;
 }
 
+// ذكر اسم مصدر في النص (لاتيني بكلمة كاملة، عربي بالاحتواء)
+function mentionsName(tl, n) {
+  if (!n) return false;
+  if (/^[a-z0-9 .&'\u2019-]+$/.test(n)) {
+    const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp('(^|[^a-z0-9])' + esc + '([^a-z0-9]|$)', 'i').test(tl);
+  }
+  return tl.includes(n);
+}
+
+// أي مصدر تاني من مصادر نفس الصف اتذكر في النص = نسبة الخبر لمصدر غير المقال المرجعي
+function otherSourceMentioned(tl, it, anchorSource) {
+  const anchor = normName(anchorSource);
+  const list = [...new Set(((it && it.news) || []).filter((n) => n && n.source).map((n) => String(n.source).trim()))];
+  for (const name of list) {
+    const n = normName(name);
+    if (!n || n.length < 4) continue;
+    if (n === anchor || n.includes(anchor) || anchor.includes(n)) continue;
+    if (mentionsName(tl, n)) return name;
+  }
+  return '';
+}
+
 // التفسير الجديد لازم يكون مبني على نفس المقال اللي اسمه ولينكه على الصفحة (مش على أي خبر من التلاتة)
 function groundedTrendStrict(text, it) {
   const a = anchorOf(it);
@@ -824,6 +872,8 @@ function groundedTrendStrict(text, it) {
   const t = String(text || '');
   const tl = normName(t);
   const src = String((it && it.source) || a.source || '').trim();
+  // قاعدة أحمد: ممنوع نسبة الخبر لمصدر تاني، حتى لو النص فيه كلمة من عنوان المقال المرجعي
+  if (otherSourceMentioned(tl, it, src)) return false;
   if (src) {
     const short = src.replace(/^www\./, '').split(/[.\/]/)[0];
     if ([src, short, short.replace(/\s+/g, '')].some((c) => c && c.length >= 3 && tl.includes(normName(c)))) return true;
@@ -892,6 +942,9 @@ module.exports = {
   __groundedTrendStrict: groundedTrendStrict,
   __anchorOf: anchorOf,
   __trendMsg: trendMsg,
+  __bodyUsable: bodyUsable,
+  __materialOk: materialOk,
+  __otherSourceMentioned: otherSourceMentioned,
   pinnedSource: (id) => { const r = map.get(id); return (r && r.s) || ''; },
   pinnedSourceUrl: (id) => { const r = map.get(id); return (r && r.u) || ''; },
   perCycle: () => cycleCap(),
