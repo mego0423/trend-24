@@ -56,13 +56,13 @@ const SYS_TREND = [
   'انت محرر في موقع ترند ٢٤ المصري، وبتكتب تفسير قصير ليه كلمة معينة داخلة الترند دلوقت في بلد معين.',
   'القواعد:',
   '١. اكتب ٢ لـ ٣ جمل بالمصري العادي تشرح السبب اللي ورا الترند: إيه الخبر أو الحدث أو النقاش اللي خلّى الناس تدور على الكلمة دي.',
-  '٢. استخدم بس الحقائق اللي في العناوين المرتبطة اللي تحت. ممنوع تخترع أرقام أو أسماء أو نتايج أو تفاصيل مش موجودة فيهم.',
-  '٣. سمّي المصدر مرة واحدة بشكل طبيعي (مثلاً: حسب الجزيرة، أو اللي نشره اليوم السابع) من غير ما تنسخ عنوانه حرفيًا.',
+  '٢. التفسير بيتكتب من المقال الواحد اللي تحت بس. ممنوع تخترع أرقام أو أسماء أو نتايج أو تفاصيل مش موجودة فيه، وممنوع تجيب حاجة من مقال تاني.',
+  '٣. سمّي مصدر المقال ده مرة واحدة بشكل طبيعي (مثلاً: حسب الجزيرة، أو اللي نشره اليوم السابع) من غير ما تنسخ عنوانه حرفيًا.',
   '٤. ممنوع تبدأ بجملة عامة زي "الكلمة دي من أكتر الكلمات بحثًا" أو "الناس بتدور عليها" — ادخل في السبب على طول.',
   '٥. لو المادة قليلة اكتب جملة أو جملتين بس، ومتقولش أي حاجة مالهاش سند في العناوين.',
   '٦. ممنوع هاشتاج أو إيموجي أو سؤال بلاغي، وممنوع نسخ صياغة المصدر (متاخدش أكتر من ٣ كلمات ورا بعض حرفيًا).',
-  '٧. لازم تذكر اسم مصدر واحد على الأقل من العناوين اللي تحت (زي: اليوم السابع، الجزيرة، يلاكورة).',
-  '٨. لو العناوين مش واضحة أو مش ليها علاقة بالكلمة، اكتب جملة واحدة بس تقول إن الكلمة داخلة الترند وإن الأخبار المرتبطة بيها لسه مش واضحة، ومتخترعش تفسير.',
+  '٧. اسم المصدر اللي هتذكره لازم يكون نفس المصدر المكتوب في سطر "المصدر" تحت، وممنوع تذكر مصدر تاني.',
+  '٨. لو المقال مش واضح أو مش ليه علاقة بالكلمة، اكتب جملة واحدة بس تقول إن الكلمة داخلة الترند وإن الخبر المرتبط بيها لسه مش واضح، ومتخترعش تفسير.',
   '٩. لو اسم المصدر مكتوب بحروف إنجليزي، اكتبه زي ما هو بالإنجليزي (مثلاً Variety أو Marca أو BBC) وما تترجمهوش لحروف عربي.',
   '١٠. اكتب النص بس، من غير عنوان ولا مقدمة ولا كلمة "التفسير".',
   '١١. خليك مصري في الكلام كله: "الماتش" مش "المباراة"، "هدف" مش "هدفاً"، "أعلنوا/قالوا" مش "أعلن أن".',
@@ -124,14 +124,37 @@ function userMsg(it) {
   return parts.join('\n');
 }
 
+// المقال المرجعي للترند: الاسم واللينك والتفسير من نفس المقال، فالترتيب ده هو اللي بيتحكم في الاتنين
+function anchorOf(it) {
+  const news = ((it && it.news) || []).filter((n) => n && n.title && n.url);
+  if (!news.length) return null;
+  const pin = String((it && it.sourceUrl) || '');
+  if (pin) {
+    const hit = news.find((n) => n.url === pin);
+    if (hit) return hit;
+  }
+  const a = it && it.anchor;
+  if (a && a.url) {
+    const hit = news.find((n) => n.url === a.url);
+    return hit || a;
+  }
+  return news[0];
+}
+
 function trendMsg(it) {
+  const a = anchorOf(it);
+  const src = String((it && it.source) || (a && a.source) || '').trim();
   const parts = ['الكلمة اللي داخلة الترند: ' + String(it.title || '').trim()];
   if (it.countryName) parts.push('البلد: ' + it.countryName);
   if (it.trafficLabel) parts.push('حجم البحث: ' + it.trafficLabel + ' بحث');
-  const news = (it.news || []).filter((n) => n && n.title);
-  if (news.length) {
-    parts.push('عناوين أخبار مرتبطة بالكلمة:');
-    news.slice(0, 3).forEach((n, i) => parts.push((i + 1) + '. ' + String(n.title).trim() + ' — المصدر: ' + (n.source || 'خبر')));
+  if (a) {
+    parts.push('المقال اللي التفسير بيتكتب منه — وهو نفسه اللي اسمه ولينكه هيتكتبوا على الصفحة:');
+    parts.push('عنوان المقال: ' + String(a.title).trim());
+    parts.push('المصدر: ' + (src || 'خبر'));
+    if (it.body) parts.push('نص من المقال: ' + String(it.body).slice(0, 1100));
+    parts.push('اكتب تفسير الكلمة من المقال ده بس، واسم المصدر اللي تذكره لازم يكون "' + (src || 'المصدر') + '" — ممنوع تنسب الكلام لمصدر تاني أو تذكر عنوان مش في المقال.');
+  } else {
+    parts.push('مفيش مقال مرتبط بالكلمة.');
   }
   parts.push('اكتب التفسير العربي دلوقت.');
   return parts.join('\n');
@@ -568,6 +591,7 @@ function enqueue(it, section, kind) {
       title: it.title, summary: it.summary, source: it.source, url: it.url, image: it.image,
       publishedAt: it.publishedAt, body: it.body, news: it.news, countryName: it.countryName,
       trafficLabel: it.trafficLabel, section: section || it.section,
+      anchor: it.anchor, sourceUrl: it.sourceUrl,
     },
   });
   stats.queued = queue.length;
@@ -655,7 +679,7 @@ async function pump() {
         continue;
       }
       let ok = valid(text);
-      if (ok && job.kind === 'trend' && !groundedTrend(ok, job.it)) ok = '';
+      if (ok && job.kind === 'trend' && !groundedTrendStrict(ok, job.it)) ok = '';
       if (!ok) { stats.failed++; if (job.kind === 'trend') rejected.add(job.id); console.warn('[summary] مرفوض ' + job.id); continue; }
       record(Object.assign({ id: job.id }, job.it), ok, job.section, usedAlt);
       stats.byEngine = stats.byEngine || {};
@@ -793,6 +817,29 @@ function groundedTrend(text, it) {
   return false;
 }
 
+// التفسير الجديد لازم يكون مبني على نفس المقال اللي اسمه ولينكه على الصفحة (مش على أي خبر من التلاتة)
+function groundedTrendStrict(text, it) {
+  const a = anchorOf(it);
+  if (!a) return false;
+  const t = String(text || '');
+  const tl = normName(t);
+  const src = String((it && it.source) || a.source || '').trim();
+  if (src) {
+    const short = src.replace(/^www\./, '').split(/[.\/]/)[0];
+    if ([src, short, short.replace(/\s+/g, '')].some((c) => c && c.length >= 3 && tl.includes(normName(c)))) return true;
+  }
+  const words = String(a.title || '').split(/[\s،.,:;؟!()"'«»\-]+/).filter((w) => w.length >= 4);
+  if (words.some((w) => t.includes(w))) return true;
+  if (!/[\u0600-\u06FF]/.test(String(a.title))) {
+    const inText = (t.match(/[A-Za-z][A-Za-z0-9&.'-]{2,}/g) || []).map(normName);
+    const pool = new Set();
+    String(src).split(/[\s.\/]+/).forEach((w) => { if (w.length >= 3) pool.add(normName(w)); });
+    String(a.title).split(/[\s،.,:;؟!()"'«»\-]+/).forEach((w) => { if (w.length >= 4) pool.add(normName(w)); });
+    return inText.some((w) => pool.has(w));
+  }
+  return false;
+}
+
 function decorateTrends(data) {
   const seen = new Set();
   const walk = (arr, country, limit) => {
@@ -808,7 +855,7 @@ function decorateTrends(data) {
       if (junkTrend(it.title)) { delete it.id; return; }
       it.id = itemId('trend:' + String(country || '') + ':' + String(it.title).trim());
       const news = (it.news || []).filter((n) => n && n.title);
-      if (!it.source && news.length) it.source = news[0].source || 'خبر';
+      if (!it.source) it.source = (it.anchor && it.anchor.source) || (news[0] && news[0].source) || 'خبر';
       const ov = EDITORIAL[it.id];
       if (ov && String(ov).trim()) {
         record({ id: it.id, title: it.title, url: it.url, source: it.source, image: it.image || '', publishedAt: it.publishedAt }, ov, 'trend');
@@ -817,7 +864,9 @@ function decorateTrends(data) {
       }
       const rec = map.get(it.id);
       if (rec && rec.s) it.source = rec.s; // المصدر المثبّت من أول مرة
-      if (rec && rec.u) it.sourceUrl = rec.u; // ولينك المصدر المثبّت معاه
+      if (rec && rec.u) { it.sourceUrl = rec.u; it.url = rec.u; } // ولينك المصدر المثبّت معاه، وبنوحّد لينك الصف عليه
+      // صف جديد: اللينك اللي الصفحة هتشاور عليه هو نفس لينك المقال المرجعي اللي الاسم منه
+      if (!it.sourceUrl && it.anchor && it.anchor.url) it.sourceUrl = it.anchor.url;
       if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it) && (!rec.alt || ALT_PUBLISH)) { it.art = tidyTail(rec.x); it.ready = true; return; }
       it.ready = false;
       // مفيش مادة حقيقية عن الترند: بنسيب السطر الأمين بدل تفسير مخترع
@@ -834,6 +883,9 @@ function decorateTrends(data) {
 
 module.exports = {
   __groundedTrend: groundedTrend,
+  __groundedTrendStrict: groundedTrendStrict,
+  __anchorOf: anchorOf,
+  __trendMsg: trendMsg,
   pinnedSource: (id) => { const r = map.get(id); return (r && r.s) || ''; },
   pinnedSourceUrl: (id) => { const r = map.get(id); return (r && r.u) || ''; },
   perCycle: () => cycleCap(),

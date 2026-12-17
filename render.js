@@ -90,9 +90,25 @@ function clip(t, n) {
   return c.replace(/[\s،,.؛:]+$/, '') + '…';
 }
 
+// المقال المرجعي للصف: نفس المقال اللي اسم المصدر ولينكه على الصفحة، مش أي خبر من القايمة
+function relEntry(it) {
+  const news = (it.news || []).filter((n) => n && n.title);
+  if (!news.length) return null;
+  const pin = String(it.sourceUrl || '');
+  if (pin) {
+    const hit = news.find((n) => n.url === pin);
+    if (hit) return hit;
+  }
+  if (it.anchor && it.anchor.url) {
+    const hit = news.find((n) => n.url === it.anchor.url);
+    if (hit) return hit;
+  }
+  return news[0];
+}
+
 function trendHook(it) {
   const c = it.countryName || 'مصر';
-  const rel = it.news && it.news[0];
+  const rel = relEntry(it);
   if (it.art) {
     const s = firstSentence(it.art);
     if (s) return s;
@@ -120,7 +136,7 @@ function newsHook(n) {
 
 function trendCard(it, big) {
   const img = it.image || images.fallbackArt(it.title);
-  const rel = it.news && it.news[0];
+  const rel = relEntry(it);
   // الترند اللي ليه صفحة عندنا بيفتح على الشرح الكامل، وغيره بيروح للمصدر بره
   const href = (it.id && it.art) ? '/n/' + it.id : it.url;
   const ext = (it.id && it.art) ? '' : ' target="_blank" rel="noopener"';
@@ -1119,7 +1135,7 @@ ${ADSENSE}
 
   <div class="artbody">${bodyHtml}</div>
 
-  ${relNews.length ? `<div class="artrel"><h2>عناوين الأخبار اللي اتكتب التفسير منها</h2><ul>${relNews.map((n) => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener nofollow">${esc(n.title)}</a><span>${esc(n.source || 'المصدر')}</span></li>`).join('')}</ul></div>` : ''}
+  ${relNews.length ? `<div class="artrel"><h2>عناوين مرتبطة بالخبر</h2><ul>${relNews.map((n) => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener nofollow">${esc(n.title)}</a><span>${esc(n.source || 'المصدر')}</span></li>`).join('')}</ul></div>` : ''}
 
   <div class="artsrc">
     <a class="srcbtn" href="${esc(it.sourceUrl || it.url)}" target="_blank" rel="noopener nofollow">الخبر من ${esc(it.source || 'المصدر')}</a>

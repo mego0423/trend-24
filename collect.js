@@ -95,6 +95,53 @@ function excerpt(text, title) {
   return t;
 }
 
+// ---------- المقال المرجعي لكل ترند ----------
+// كل صف ترند بيتنسب لمقال واحد بعينه: اسم المصدر ولينكه والتفسير كله من نفس المقال،
+// مش اسم من خبر ولينك من خبر تاني. الأولوية لمقال مش لينك تحويل من جوجل نيوز.
+function isGoogleLink(url) {
+  return /^https?:\/\/(news\.google\.com|news\.googleusercontent\.com|www\.google\.com)\//i.test(String(url || ''));
+}
+function hostOf(url) {
+  try { return String(new URL(url).hostname || '').replace(/^www\./i, '').toLowerCase(); } catch { return ''; }
+}
+// الاسم لازم يطابق دومين اللينك: لو الاسم نفسه اسم موقع مش بتاع اللينك، بنكتب الدومين الصح
+function nameForSource(src, url) {
+  const host = hostOf(url);
+  const n = String(src || '').trim();
+  if (!host) return n || 'خبر';
+  if (!n) return host;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(n)) {
+    const nh = n.replace(/^www\./i, '').toLowerCase();
+    if (nh === host || host.endsWith('.' + nh) || nh.endsWith('.' + host)) return n;
+    return host;
+  }
+  // اسم لاتيني من كلمة واحدة (زي SussexWorld أو Elbotola) لازم يبان في دومين اللينك،
+  // وإلا يبقى اسم موقع تاني غير اللي اللينك رايح له
+  if (/^[A-Za-z][A-Za-z0-9-]{2,}$/.test(n)) {
+    const flat = n.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (flat && host.replace(/[^a-z0-9]/g, '').includes(flat)) return n;
+    return host;
+  }
+  return n;
+}
+// حقول الصف اللي بتتنسب للمقال: اللينك والاسم بيتحسبوا مرة واحدة من نفس المقال
+function trendAnchorFields(news, title) {
+  const anchor = anchorOfNews(news);
+  const source = anchor ? nameForSource(anchor.source, anchor.url) : '';
+  return {
+    url: (anchor && anchor.url) || 'https://www.google.com/search?q=' + encodeURIComponent(String(title || '')),
+    source,
+    anchor: anchor ? { title: anchor.title, url: anchor.url, source } : null,
+  };
+}
+function anchorOfNews(news) {
+  const list = (news || []).filter((n) => n && n.title && n.url);
+  if (!list.length) return null;
+  const notGoogle = list.filter((n) => !isGoogleLink(n.url));
+  const pool = notGoogle.length ? notGoogle : list;
+  return pool.find((n) => n.source) || pool[0];
+}
+
 // ---------- Google Trends ----------
 async function googleTrends(code, name) {
   let xml = '';
@@ -115,6 +162,7 @@ async function googleTrends(code, name) {
       source: tag(n, 'ht:news_item_source'),
     })).filter((n) => n.title && n.url);
     const image = tag(b, 'ht:picture') || (news[0] && '') || '';
+    const fields = trendAnchorFields(news, title);
     return {
       rank: i + 1,
       title,
@@ -122,7 +170,9 @@ async function googleTrends(code, name) {
       trafficLabel: trafficLabel || '',
       image,
       imageSource: tag(b, 'ht:picture_source'),
-      url: (news[0] && news[0].url) || 'https://www.google.com/search?q=' + encodeURIComponent(title),
+      url: fields.url,
+      source: fields.source,
+      anchor: fields.anchor,
       news: news.slice(0, 3),
       country: code,
       countryName: name,
@@ -557,4 +607,4 @@ async function collect() {
   };
 }
 
-module.exports = { collect, ARAB, WORLD, NEWS_SOURCES, __wikiTop: wikiTop, __wikiThumbs: wikiThumbs, __wikiThumbOne: wikiThumbOne };
+module.exports = { collect, ARAB, WORLD, NEWS_SOURCES, __wikiTop: wikiTop, __wikiThumbs: wikiThumbs, __wikiThumbOne: wikiThumbOne, __anchorOfNews: anchorOfNews, __nameForSource: nameForSource, __trendAnchorFields: trendAnchorFields };
