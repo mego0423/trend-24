@@ -501,11 +501,15 @@ async function flush() {
 
 function record(it, text, section, alt) {
   const id = it.id || itemId(it.url);
+  const prev = map.get(id);
+  // المصدر بيتثبّت أول مرة: النص اتكتب من المصدر ده، ولو الفيد غيّر مصدره بعدين
+  // الصفحة لازم تفضل تنسب التفسير للمصدر اللي اتكتب منه فعلًا
+  const pinned = prev && prev.s ? prev.s : String(it.source || '');
   const rec = {
-    d: dayKey(),
+    d: (prev && prev.d) || dayKey(),
     t: String(it.title || '').slice(0, 300),
     u: String(it.url || ''),
-    s: String(it.source || ''),
+    s: pinned,
     i: String(it.image || ''),
     p: it.publishedAt || 0,
     sec: section || it.section || 'news',
@@ -685,6 +689,7 @@ function decorate(data) {
         return;
       }
       const rec = map.get(it.id);
+      if (rec && rec.s) it.source = rec.s; // المصدر المثبّت من أول مرة
       if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && (!rec.alt || ALT_PUBLISH)) { it.art = tidyTail(rec.x); return; }
       if (it.skipSummary) {
         // مفيش مادة حقيقية عن الترند: بنكتب سطر ثابت أمين بدل ملخص مخترع
@@ -807,6 +812,7 @@ function decorateTrends(data) {
         return;
       }
       const rec = map.get(it.id);
+      if (rec && rec.s) it.source = rec.s; // المصدر المثبّت من أول مرة
       if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it) && (!rec.alt || ALT_PUBLISH)) { it.art = tidyTail(rec.x); it.ready = true; return; }
       it.ready = false;
       // مفيش مادة حقيقية عن الترند: بنسيب السطر الأمين بدل تفسير مخترع
@@ -823,6 +829,7 @@ function decorateTrends(data) {
 
 module.exports = {
   __groundedTrend: groundedTrend,
+  pinnedSource: (id) => { const r = map.get(id); return (r && r.s) || ''; },
   perCycle: () => cycleCap(),
   groqBudget,
   PROMPT_VERSION, itemId, decorate, decorateTrends, get, recent, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,
