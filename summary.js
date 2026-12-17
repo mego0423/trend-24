@@ -587,11 +587,10 @@ function bodyUsable(body) {
   return t.length >= 180;
 }
 
-// المادة اللي التفسير هيتكتب منها: نص المقال، أو على الأقل مقتطف حقيقي من المصدر (مش عنوان)
+// المادة اللي التفسير هيتكتب منها: نص المقال الأصلي بس.
+// مقتطف الـRSS مش بديل: لو نص المقال مش متاح، مفيش تفسير جديد (قاعدة أحمد)
 function materialOk(it) {
-  if (bodyUsable(it && it.body)) return true;
-  const ex = String((it && it.summary) || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-  return ex.length >= 120;
+  return bodyUsable(it && it.body);
 }
 
 function enqueue(it, section, kind) {
