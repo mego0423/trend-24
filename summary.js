@@ -505,10 +505,13 @@ function record(it, text, section, alt) {
   // المصدر بيتثبّت أول مرة: النص اتكتب من المصدر ده، ولو الفيد غيّر مصدره بعدين
   // الصفحة لازم تفضل تنسب التفسير للمصدر اللي اتكتب منه فعلًا
   const pinned = prev && prev.s ? prev.s : String(it.source || '');
+  // نفس الحكاية للينك المصدر: لو الفيد غيّر لينك نفس العنصر، اللينك المثبّت هو
+  // اللي يفضل مع الاسم، عشان الاسم والزرار ما يختلفوش أبدًا
+  const pinnedUrl = prev && prev.u ? prev.u : String(it.url || '');
   const rec = {
     d: (prev && prev.d) || dayKey(),
     t: String(it.title || '').slice(0, 300),
-    u: String(it.url || ''),
+    u: pinnedUrl,
     s: pinned,
     i: String(it.image || ''),
     p: it.publishedAt || 0,
@@ -690,6 +693,7 @@ function decorate(data) {
       }
       const rec = map.get(it.id);
       if (rec && rec.s) it.source = rec.s; // المصدر المثبّت من أول مرة
+      if (rec && rec.u) it.sourceUrl = rec.u; // ولينك المصدر المثبّت معاه
       if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && (!rec.alt || ALT_PUBLISH)) { it.art = tidyTail(rec.x); return; }
       if (it.skipSummary) {
         // مفيش مادة حقيقية عن الترند: بنكتب سطر ثابت أمين بدل ملخص مخترع
@@ -813,6 +817,7 @@ function decorateTrends(data) {
       }
       const rec = map.get(it.id);
       if (rec && rec.s) it.source = rec.s; // المصدر المثبّت من أول مرة
+      if (rec && rec.u) it.sourceUrl = rec.u; // ولينك المصدر المثبّت معاه
       if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it) && (!rec.alt || ALT_PUBLISH)) { it.art = tidyTail(rec.x); it.ready = true; return; }
       it.ready = false;
       // مفيش مادة حقيقية عن الترند: بنسيب السطر الأمين بدل تفسير مخترع
@@ -830,6 +835,7 @@ function decorateTrends(data) {
 module.exports = {
   __groundedTrend: groundedTrend,
   pinnedSource: (id) => { const r = map.get(id); return (r && r.s) || ''; },
+  pinnedSourceUrl: (id) => { const r = map.get(id); return (r && r.u) || ''; },
   perCycle: () => cycleCap(),
   groqBudget,
   PROMPT_VERSION, itemId, decorate, decorateTrends, get, recent, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,

@@ -1070,7 +1070,7 @@ function renderArticle(it, cfg, opts) {
     url: pageUrl,
     image: img ? [img] : [SITE + '/og.jpg'],
     publisher: { '@type': 'Organization', name: 'ترند ٢٤ | Trend 24' },
-    isBasedOn: it.url || undefined,
+    isBasedOn: it.sourceUrl || it.url || undefined,
   };
   return `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -1122,7 +1122,7 @@ ${ADSENSE}
   ${relNews.length ? `<div class="artrel"><h2>عناوين الأخبار اللي اتكتب التفسير منها</h2><ul>${relNews.map((n) => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener nofollow">${esc(n.title)}</a><span>${esc(n.source || 'المصدر')}</span></li>`).join('')}</ul></div>` : ''}
 
   <div class="artsrc">
-    <a class="srcbtn" href="${esc(it.url)}" target="_blank" rel="noopener nofollow">الخبر من ${esc(it.source || 'المصدر')}</a>
+    <a class="srcbtn" href="${esc(it.sourceUrl || it.url)}" target="_blank" rel="noopener nofollow">الخبر من ${esc(it.source || 'المصدر')}</a>
     <span>الملخص بتحرير ترند ٢٤، والتفاصيل الكاملة عند المصدر.</span>
   </div>
 

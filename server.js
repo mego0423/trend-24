@@ -287,6 +287,7 @@ const server = http.createServer(async (req, res) => {
       }
       // المصدر المثبّت من أول مرة بيفضل هو اللي على الصفحة، حتى لو الفيد غيّره
       if (it) it.source = summary.pinnedSource(id) || it.source;
+      if (it) it.sourceUrl = summary.pinnedSourceUrl(id) || it.sourceUrl;
       // مفيش نشر من غير تفسير: الصفحة مش بتظهر غير لما النص يكون مكتوب وجاهز
       if (!it || !it.art) return send(res, 404, renderArticleMissing(cfg), 'text/html', req);
       return send(res, 200, renderArticle(it, cfg), 'text/html', req, { 'cache-control': 'public, max-age=120' });
