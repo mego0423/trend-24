@@ -905,15 +905,15 @@ function decorateTrends(data) {
       it.id = itemId('trend:' + String(country || '') + ':' + String(it.title).trim());
       const news = (it.news || []).filter((n) => n && n.title);
       if (!it.source) it.source = (it.anchor && it.anchor.source) || (news[0] && news[0].source) || 'خبر';
+      const rec = map.get(it.id);
+      if (rec && rec.s) it.source = rec.s; // المصدر المثبّت من أول مرة
+      if (rec && rec.u) it.sourceUrl = rec.u; // ولينك المصدر المثبّت معاه
       const ov = EDITORIAL[it.id];
       if (ov && String(ov).trim()) {
         record({ id: it.id, title: it.title, url: it.url, source: it.source, image: it.image || '', publishedAt: it.publishedAt }, ov, 'trend');
         it.art = String(ov).trim();
         return;
       }
-      const rec = map.get(it.id);
-      if (rec && rec.s) it.source = rec.s; // المصدر المثبّت من أول مرة
-      if (rec && rec.u) it.sourceUrl = rec.u; // ولينك المصدر المثبّت معاه
       // صف جديد: اللينك اللي الصفحة هتشاور عليه هو نفس لينك المقال المرجعي اللي الاسم منه
       if (!it.sourceUrl && it.anchor && it.anchor.url) it.sourceUrl = it.anchor.url;
       if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && groundedTrend(rec.x, it) && (!rec.alt || ALT_PUBLISH)) {
