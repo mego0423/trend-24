@@ -212,72 +212,28 @@ function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').repla
     chips.addEventListener('click', function (e) {
       var b = e.target.closest('.chip'); if (!b) return;
       [].forEach.call(chips.children, function (c) { c.classList.toggle('on', c === b); });
-      var code = b.dataset.code;
-      if (code !== 'all' && !state.arab[code]) {
-        loadCountry(code).then(function (list) {
-          if (!list.length) return;
-          state.arab[code] = list;
-          var name = (ARAB.filter(function (c) { return c.code === code; })[0] || {}).name || code;
-          var div = document.createElement('div');
-          div.className = 'cblock'; div.dataset.code = code;
-          div.innerHTML = '<h3>' + esc(name) + ' <em>' + list.length + ' ترند</em></h3><ul class="list">' + list.slice(0, 5).map(row).join('') + '</ul>';
-          chips.parentNode.appendChild(div);
-          blocks.push(div);
-        });
-      }
-      apply(code);
+      apply(b.dataset.code);
     });
     var active = chips.querySelector('.chip.on');
     if (active) apply(active.dataset.code);
   }
 
-  function loadCountry(code) {
-    return get('/api/gt/' + code).then(function (x) { return parseGT(x, code, code); }).catch(function () { return []; });
-  }
-
-  function loadEgypt() {
-    return get('/api/gt/EG').then(function (x) { state.egypt = parseGT(x, 'EG', 'مصر'); }).catch(function () {});
-  }
-  function loadArab() {
-    return Promise.all(['SA', 'AE', 'KW', 'QA'].map(function (code) {
-      return loadCountry(code).then(function (l) { if (l.length) state.arab[code] = l; });
-    }));
-  }
-  function loadWorld() {
-    return Promise.all(WORLD.map(function (c) {
-      return get('/api/gt/' + c.code).then(function (x) { state.world[c.code] = parseGT(x, c.code, c.name); }).catch(function () {});
-    }));
-  }
-  function loadNews() {
-    // الأخبار الجاهزة للنشر (تفسير + صورة عدّت الفحص) بتيجي من /api/feed،
-    // وهو نفس مصدر السيرفر. مسارات /api/news/* كانت بروكسي Netlify ومش موجودة على Vercel.
+  function loadFeed() {
+    // كل الأقسام الحية (ترند مصر والعرب والعالم، الأخبار، الألعاب وأخبارها)
+    // بتيجي من /api/feed، وهو نفس مصدر السيرفر اللي بيجمعها ويفلترها.
+    // مسارات /api/gt و/api/games و/api/steam كانت بروكسي Netlify ومش موجودة على Vercel.
+    // الأخبار وأخبار الألعاب في الفيد عدّت بوابة النشر (تفسير + صورة مفحوصة) بس.
     return get('/api/feed').then(function (x) {
       var d = JSON.parse(x);
+      state.egypt = (d.egypt || []).filter(function (t) { return t && t.title; });
+      (d.arab || []).forEach(function (c) { if (c && c.code && c.trends && c.trends.length) state.arab[c.code] = c.trends; });
+      (d.world || []).forEach(function (c) { if (c && c.code && c.trends && c.trends.length) state.world[c.code] = c.trends; });
       state.news = (d.news || []).filter(function (n) { return n && n.title && n.art; }).map(function (n) {
         return { id: n.id, title: n.title, url: n.url, source: n.source, publishedAt: n.publishedAt, summary: clip(n.art, 150) };
       });
-    }).catch(function () {});
-  }
-  function loadGames() {
-    return Promise.all(GAMENEWS.map(function (s) {
-      return get('/api/games/' + s.id).then(function (x) { return parseFeed(x, s.name); }).catch(function () { return []; });
-    })).then(function (lists) {
-      state.gameNews = [].concat.apply([], lists).sort(function (a, b) { return (b.publishedAt || 0) - (a.publishedAt || 0); });
-    });
-  }
-  function loadSteam() {
-    return get('/api/steam').then(function (t) {
-      var ranks = (JSON.parse(t).response.ranks || []).slice(0, 28);
-      return Promise.all(ranks.map(function (r) {
-        return get('/api/app/' + r.appid).then(function (x) {
-          var d = JSON.parse(x)[r.appid];
-          var info = d && d.data;
-          if (!info || info.type !== 'game' || !info.name || /wallpaper engine|steam ?vr|soundpad|lossless scaling/i.test(info.name)) return null;
-          return { title: info.name, players: r.peak_in_game || 0, image: info.header_image || '', url: 'https://store.steampowered.com/app/' + r.appid };
-        }).catch(function () { return null; });
-      })).then(function (rows) {
-        state.games = rows.filter(Boolean).sort(function (a, b) { return b.players - a.players; }).slice(0, 20)
-          .map(function (g, i) { return Object.assign({}, g, { rank: i + 1 }); });
+      state.games = (d.gamesTop || []).filter(function (g) { return g && g.title; });
+      state.gameNews = (d.gameNews || []).filter(function (n) { return n && n.title && n.art; }).map(function (n) {
+        return { id: n.id, title: n.title, url: n.url, source: n.source, publishedAt: n.publishedAt, summary: clip(n.art, 150) };
       });
     }).catch(function () {});
   }
@@ -299,7 +255,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').repla
   }
 
   // تحديث أول ما الصفحة تفتح
-  Promise.all([loadEgypt(), loadArab(), loadNews(), loadGames()]).then(draw).then(function () {
-    Promise.all([loadWorld(), loadSteam(), loadWiki()]).then(draw);
+  loadFeed().then(draw).then(function () {
+    loadWiki().then(draw);
   }).catch(function () {});
 })();
