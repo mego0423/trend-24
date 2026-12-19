@@ -173,7 +173,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').repla
       wireChips();
     }
     if (state.news.length) {
-      setSec('sec-news', '<h2 id="news">أخبار العرب دلوقت</h2><ul class="list">' + state.news.slice(0, 16).map(newsLi).join('') + '</ul>');
+      setSec('sec-news', '<h2 id="news">أخبار دلوقت <em>' + state.news.length + ' خبر</em></h2><ul class="list">' + state.news.slice(0, 16).map(newsLi).join('') + '</ul>');
     }
     if (state.games.length || state.gameNews.length) {
       setSec('sec-games',
@@ -249,14 +249,14 @@ function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').repla
     }));
   }
   function loadNews() {
-    return Promise.all(NEWS.map(function (s) {
-      return get('/api/news/' + s.id).then(function (x) { return parseFeed(x, s.name); }).catch(function () { return []; });
-    })).then(function (lists) {
-      var all = [].concat.apply([], lists).sort(function (a, b) { return (b.publishedAt || 0) - (a.publishedAt || 0); });
-      var seen = {}, out = [];
-      all.forEach(function (n) { var k = n.title.slice(0, 60); if (seen[k]) return; seen[k] = 1; out.push(n); });
-      state.news = out;
-    });
+    // الأخبار الجاهزة للنشر (تفسير + صورة عدّت الفحص) بتيجي من /api/feed،
+    // وهو نفس مصدر السيرفر. مسارات /api/news/* كانت بروكسي Netlify ومش موجودة على Vercel.
+    return get('/api/feed').then(function (x) {
+      var d = JSON.parse(x);
+      state.news = (d.news || []).filter(function (n) { return n && n.title && n.art; }).map(function (n) {
+        return { id: n.id, title: n.title, url: n.url, source: n.source, publishedAt: n.publishedAt, summary: clip(n.art, 150) };
+      });
+    }).catch(function () {});
   }
   function loadGames() {
     return Promise.all(GAMENEWS.map(function (s) {
