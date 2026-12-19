@@ -77,18 +77,12 @@ function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').repla
     }).filter(function (x) { return x.title && x.url; });
   }
 
-  // نفس حساب id الخبر اللي في السيرفر (FNV-1a) عشان اللينك الداخلي يفضل زي ما هو
-  function itemId(url) {
-    var s = String(url || ''), h = 0x811c9dc5;
-    for (var i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
-    }
-    var out = h.toString(36);
-    while (out.length < 7) out = '0' + out;
-    return out;
+  // The feed supplies a stable ID only for our own article URLs.
+  function articlePath(it) {
+    return it && /^[a-z0-9]{7}$/.test(String(it.id || '')) && String(it.art || '').trim() ? '/n/' + it.id : '';
   }
-  function newsHref(n) { var id = n.id || itemId(n.url); return '/n/' + id; }
+  function itemHref(it) { return articlePath(it) || it.url; }
+  function itemTarget(it) { return articlePath(it) ? '' : ' target="_blank" rel="noopener"'; }
 
   function hashStr(s) { var h = 0, t = String(s || ''); for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return Math.abs(h); }
   function pick(arr, seed) { return arr[hashStr(seed) % arr.length]; }
@@ -126,18 +120,18 @@ function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').repla
     var rel = it.news && it.news[0];
     return '<article class="card' + (big ? ' big' : '') + '">' +
       '<div class="thumb' + (it.image ? '' : ' empty') + '"' + (it.image ? ' style="background-image:url(\'' + esc(it.image) + '\')"' : '') + '><span class="rank">' + it.rank + '</span></div>' +
-      '<div class="cbody"><h3><a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) + '</a></h3>' +
+      '<div class="cbody"><h3><a href="' + esc(itemHref(it)) + '"' + itemTarget(it) + '>' + esc(it.title) + '</a></h3>' +
       '<p class="hook">' + esc(trendHook(it)) + '</p>' +
       (rel ? '<p class="rel"><a href="' + esc(rel.url) + '" target="_blank" rel="noopener">' + esc(rel.title) + '</a>' + (rel.source ? ' <span class="src">— ' + esc(rel.source) + '</span>' : '') + '</p>'
            : '<p class="hook">واحد من أكتر الكلمات اللي الناس بتدور عليها في ' + esc(it.countryName || 'مصر') + ' دلوقت</p>') +
       '<div class="meta"><span class="heat">' + esc(it.trafficLabel || 'ترند') + ' بحث</span>' +
-      '<a class="wa" href="' + esc(share(it.title, it.url)) + '" target="_blank" rel="noopener">شير</a></div></div></article>';
+      '<a class="wa" href="' + esc(share(it.title, new URL(articlePath(it) || '/', location.origin).href)) + '" target="_blank" rel="noopener">شير</a></div></div></article>';
   }
   function row(it) {
-    return '<li class="row"><span class="n">' + it.rank + '</span><a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) + '</a><span class="t">' + esc(it.trafficLabel || '') + '</span></li>';
+    return '<li class="row"><span class="n">' + it.rank + '</span><a href="' + esc(itemHref(it)) + '"' + itemTarget(it) + '>' + esc(it.title) + '</a><span class="t">' + esc(it.trafficLabel || '') + '</span></li>';
   }
   function newsLi(n) {
-    return '<li class="nrow"><a href="' + esc(newsHref(n)) + '">' + esc(n.title) + '</a>' +
+    return '<li class="nrow"><a href="' + esc(itemHref(n)) + '"' + itemTarget(n) + '>' + esc(n.title) + '</a>' +
       (newsHook(n) ? '<p class="nhook">' + esc(newsHook(n)) + '</p>' : '') +
       '<span class="nmeta"><span class="badge">' + esc(n.source) + '</span>' + (n.publishedAt ? '<span class="tm">' + ago(n.publishedAt) + '</span>' : '') + '</span></li>';
   }
@@ -229,11 +223,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').repla
       (d.arab || []).forEach(function (c) { if (c && c.code && c.trends && c.trends.length) state.arab[c.code] = c.trends; });
       (d.world || []).forEach(function (c) { if (c && c.code && c.trends && c.trends.length) state.world[c.code] = c.trends; });
       state.news = (d.news || []).filter(function (n) { return n && n.title && n.art; }).map(function (n) {
-        return { id: n.id, title: n.title, url: n.url, source: n.source, publishedAt: n.publishedAt, summary: clip(n.art, 150) };
+        return { id: n.id, art: n.art, title: n.title, url: n.url, source: n.source, publishedAt: n.publishedAt, summary: clip(n.art, 150) };
       });
       state.games = (d.gamesTop || []).filter(function (g) { return g && g.title; });
       state.gameNews = (d.gameNews || []).filter(function (n) { return n && n.title && n.art; }).map(function (n) {
-        return { id: n.id, title: n.title, url: n.url, source: n.source, publishedAt: n.publishedAt, summary: clip(n.art, 150) };
+        return { id: n.id, art: n.art, title: n.title, url: n.url, source: n.source, publishedAt: n.publishedAt, summary: clip(n.art, 150) };
       });
     }).catch(function () {});
   }

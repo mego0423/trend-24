@@ -30,7 +30,8 @@ function ago(ts) {
 const ADSENSE = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8574057739280522" crossorigin="anonymous"></script>';
 
 const SITE_URL = process.env.SITE_URL || 'https://trend24news.vercel.app';
-function shareUrl(title, url) { return 'https://wa.me/?text=' + encodeURIComponent(title + '\n' + SITE_URL + '/'); }
+function articlePath(it) { return it && /^[a-z0-9]{7}$/.test(String(it.id || '')) && String(it.art || '').trim() ? '/n/' + it.id : ''; }
+function shareUrl(title, path) { return 'https://wa.me/?text=' + encodeURIComponent(title + '\n' + SITE_URL + (path || '/')); }
 function clock(ts) {
   try { return new Date(ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }); }
   catch { return ''; }
@@ -138,8 +139,9 @@ function trendCard(it, big) {
   const img = it.image || images.fallbackArt(it.title);
   const rel = relEntry(it);
   // الترند اللي ليه صفحة عندنا بيفتح على الشرح الكامل، وغيره بيروح للمصدر بره
-  const href = (it.id && it.art) ? '/n/' + it.id : it.url;
-  const ext = (it.id && it.art) ? '' : ' target="_blank" rel="noopener"';
+  const path = articlePath(it);
+  const href = path || it.url;
+  const ext = path ? '' : ' target="_blank" rel="noopener"';
   if (big) {
     return `<a class="lcard" href="${esc(href)}"${ext}>
       <span class="rankchip">${it.rank}</span>
@@ -149,7 +151,7 @@ function trendCard(it, big) {
         <p class="hook">${esc(trendHook(it))}</p>
         ${rel ? `<p class="rel"><span class="relsrc">${esc(rel.source || 'خبر')}</span> ${esc(clip(rel.title, 70))}</p>` : ''}
         <div class="lmeta"><span class="heat">${esc(it.trafficLabel || 'ترند')} بحث</span>
-          <span class="wa" role="button" tabindex="0" data-share="${esc(shareUrl(it.title, it.url))}">شير</span></div>
+          <span class="wa" role="button" tabindex="0" data-share="${esc(shareUrl(it.title, path))}">شير</span></div>
       </div>
     </a>`;
   }
@@ -158,21 +160,22 @@ function trendCard(it, big) {
     <div class="sbody"><h4>${esc(it.title)}</h4>
       <p class="hook">${esc(clip(trendHook(it), 96))}</p>
       <div class="lmeta"><span class="rankmini">#${it.rank}</span><span class="heat">${esc(it.trafficLabel || '')}</span>
-        <span class="wa sm" role="button" tabindex="0" data-share="${esc(shareUrl(it.title))}">شير</span></div></div>
+        <span class="wa sm" role="button" tabindex="0" data-share="${esc(shareUrl(it.title, path))}">شير</span></div></div>
   </a>`;
 }
 
 function trendRow(it) {
   const img = it.image || images.fallbackArt(it.title);
-  const href = (it.id && it.art) ? '/n/' + it.id : it.url;
-  const ext = (it.id && it.art) ? '' : ' target="_blank" rel="noopener"';
+  const path = articlePath(it);
+  const href = path || it.url;
+  const ext = path ? '' : ' target="_blank" rel="noopener"';
   return `<li class="trow">
     <img class="thumb" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">
     <div class="nbody">
       <a class="nt" href="${esc(href)}"${ext}><span class="trank">${it.rank}</span> ${esc(it.title)}</a>
       <p class="nhook">${esc(clip(trendHook(it), 96))}</p>
       <span class="nmeta"><span class="badge">${esc(it.trafficLabel || 'ترند')} بحث</span>
-        <span class="wa sm" role="button" tabindex="0" data-share="${esc(shareUrl(it.title))}">شير</span></span>
+        <span class="wa sm" role="button" tabindex="0" data-share="${esc(shareUrl(it.title, path))}">شير</span></span>
     </div>
   </li>`;
 }
@@ -551,7 +554,7 @@ function renderPage(data, cfg) {
   const liveNow = ((d.fixtures.days || [])[0] || { matches: [] }).matches.filter((m) => m.status === 'live');
   const jsonld = {
     '@context': 'https://schema.org', '@type': 'ItemList', name: 'ترند مصر دلوقت',
-    itemListElement: top.map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.title, url: SITE + '/' })),
+    itemListElement: (s.egypt ? top : []).filter(articlePath).map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.title, url: SITE + articlePath(t) })),
   };
   const ogImg = SITE + '/og.jpg';
 
@@ -854,7 +857,7 @@ ${ADSENSE}
 })();
 </script>
 ${cfg && cfg.live ? '<script src="/app.js" defer></script>' : ''}
-<script type="application/ld+json">${JSON.stringify(jsonld)}</script>
+${jsonld.itemListElement.length ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>` : ''}
 </body>
 </html>`;
 }
@@ -1078,7 +1081,8 @@ function renderArticle(it, cfg, opts) {
       timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
     });
   } catch { when = ''; }
-  const shareText = String(it.title || '') + '\n' + pageUrl;
+  const title = String(it.title || '');
+  const shareText = title + '\n' + pageUrl;
   const jsonld = {
     '@context': 'https://schema.org', '@type': 'NewsArticle',
     headline: String(it.title || '').slice(0, 110),
@@ -1106,10 +1110,15 @@ ${ADSENSE}
 <meta property="og:title" content="${esc(String(it.title || '').slice(0, 95))}">
 <meta property="og:description" content="${esc(String(hook || text || '').slice(0, 180))}">
 <meta property="og:image" content="${esc(ogImg)}">
+<meta property="og:image:alt" content="${esc(img ? title : 'ترند ٢٤ | Trend 24')}">
+${img ? '' : `<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">`}
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(String(it.title || '').slice(0, 95))}">
 <meta name="twitter:description" content="${esc(String(hook || text || '').slice(0, 180))}">
 <meta name="twitter:image" content="${esc(ogImg)}">
+<meta name="twitter:image:alt" content="${esc(img ? title : 'ترند ٢٤ | Trend 24')}">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1145,7 +1154,10 @@ ${ADSENSE}
   <div class="artshare">
     <a href="https://wa.me/?text=${encodeURIComponent(shareText)}" target="_blank" rel="noopener">شير واتساب</a>
     <a href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl)}" target="_blank" rel="noopener">شير فيسبوك</a>
-    <button type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText('${pageUrl}');this.textContent='اتنسخ'">انسخ اللينك</button>
+    <a href="https://x.com/intent/tweet?text=${encodeURIComponent(title)}&amp;url=${encodeURIComponent(pageUrl)}" target="_blank" rel="noopener">شير على إكس</a>
+    <a href="https://t.me/share/url?url=${encodeURIComponent(pageUrl)}&amp;text=${encodeURIComponent(title)}" target="_blank" rel="noopener">شير تليجرام</a>
+    <button type="button" id="copy-article-link" data-url="${esc(pageUrl)}">انسخ اللينك</button>
+    <span id="copy-article-status" role="status" class="artnote"></span>
   </div>
 
   <p class="artnote">ترند ٢٤ بيجمع الأخبار من مصادرها العامة وبيعيد صياغتها بالعربي في ملخص قصير، وكل خبر ليه لينك للمصدر الأصلي. لو أنت صاحب المحتوى وليك ملاحظة، كلّمنا على <a href="mailto:ahmedm1993eg@gmail.com">ahmedm1993eg@gmail.com</a>.</p>
@@ -1154,7 +1166,19 @@ ${ADSENSE}
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
   ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
 </div>
-<script type="application/ld+json">${JSON.stringify(jsonld)}</script>
+<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>
+<script>
+  document.getElementById('copy-article-link').addEventListener('click', async function () {
+    var status = document.getElementById('copy-article-status');
+    try {
+      await navigator.clipboard.writeText(this.dataset.url);
+      status.textContent = 'اللينك اتنسخ';
+    } catch (_) {
+      status.textContent = '';
+      window.prompt('انسخ لينك الخبر:', this.dataset.url);
+    }
+  });
+</script>
 </body>
 </html>`;
 }

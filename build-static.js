@@ -50,6 +50,6 @@ function redirects() {
   if (fs.existsSync(heroSrc)) fs.copyFileSync(heroSrc, path.join(outDir, 'hero.jpg'));
   // ads.txt و robots.txt بيتنقلوا زي ما هما، أما sitemap.xml فبيتبني من البوابة
   // (vercel.json بيحوّله لصفحة السايت ماب الحقيقية اللي فيها كل المقالات)
-  ['ads.txt','robots.txt'].forEach((f) => { const src = path.join(__dirname, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(outDir, f)); });
+  ['ads.txt','robots.txt','og.jpg'].forEach((f) => { const src = path.join(__dirname, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(outDir, f)); });
   console.log('wrote public/: index.html ' + Math.round(html.length / 1024) + ' KB, app.js, _redirects (' + redirects().split('\n').length + ' rules)');
 })();
