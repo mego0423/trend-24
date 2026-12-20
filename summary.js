@@ -566,6 +566,15 @@ function recent(limit) {
   return all.slice(0, limit || 100);
 }
 
+// نفس recent بس بترجّع الـ id مع كل سجل: الـ id هو مفتاح الماب مش حقل جوه السجل،
+// فأي حد بيقرأ recent ويستنى r.id كان بيسقط كل صفحات الأرشيف
+function recentIds(limit) {
+  const all = Array.from(map.entries())
+    .map(([id, r]) => Object.assign({ id }, r))
+    .sort((a, b) => (b.p || b.at || 0) - (a.p || a.at || 0));
+  return all.slice(0, limit || 100);
+}
+
 // هل الصفحة مسموح تظهر بالنسبالي؟ (نفس قواعد اللوحة: مخفي، كلمات محجوبة، مصدر محجوب)
 function visible(rec, cfg) {
   if (!rec) return false;
@@ -1101,6 +1110,6 @@ module.exports = {
   pinnedSourceUrl: (id) => { const r = map.get(id); return (r && r.u) || ''; },
   perCycle: () => cycleCap(),
   groqBudget,
-  PROMPT_VERSION, itemId, decorate, decorateTrends, get, recent, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,
+  PROMPT_VERSION, itemId, decorate, decorateTrends, get, recent, recentIds, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,
   engineName: () => (usingGemini() ? 'gemini' : 'pollinations'),
 };

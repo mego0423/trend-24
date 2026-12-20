@@ -428,9 +428,10 @@ const server = http.createServer(async (req, res) => {
         }
       } catch {}
       // كل صفحة حية عندها تفسير بتدخل السايت ماب، مش بس اللي على الرئيسية
-      summary.recent(3000).forEach((r) => {
+      summary.recentIds(20000).forEach((r) => {
         if (!r || !r.id || seen.has(r.id)) return;
         if ((cfg.hiddenPages || []).indexOf(r.id) >= 0) return;
+        if (!r.x || !String(r.x).trim()) return; // مفيش صفحة من غير تفسير
         if (!summary.visible(r, cfg)) return;
         seen.add(r.id);
         const lm2 = r.p ? new Date(r.p).toISOString().slice(0, 10) : (r.at ? new Date(r.at).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
@@ -446,7 +447,7 @@ const server = http.createServer(async (req, res) => {
       const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
         '  <url><loc>' + base + '/</loc><lastmod>' + new Date().toISOString().slice(0, 10) +
         '</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>\n' +
-        rows.slice(0, 3000).join('\n') + '\n</urlset>\n';
+        rows.slice(0, 20000).join('\n') + '\n</urlset>\n';
       smLast = xml;
       smPersist(xml);
       return send(res, 200, xml, 'application/xml', req, { 'cache-control': 'public, max-age=600' });
