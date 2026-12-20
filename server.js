@@ -236,6 +236,7 @@ const server = http.createServer(async (req, res) => {
         hasGroq: !!process.env.GROQ_API_KEY,
         groq: summary.groqBudget(),
         heldNoBody: summary.stats.heldNoBody || 0,
+        checks: summary.checks(),
         gate: {
           heldNoSummary: imgcheck.stats.heldNoSummary,
           heldNoImage: imgcheck.stats.heldNoImage,

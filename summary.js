@@ -509,6 +509,11 @@ function scheduleSave(day) {
 
 async function flush() {
   if (!store.durable || !store.durable().configured) { dirty.clear(); return; }
+  if (checksDirty && store.ghPutFile) {
+    checksDirty = false;
+    store.ghPutFile('counters.json', JSON.stringify({ updatedAt: Date.now(), counts: checks, samples: checkSamples }, null, 1), 'counters')
+      .catch((e) => { checksDirty = true; console.warn('[check] counters: ' + e.message); });
+  }
   for (const day of Array.from(dirty.keys())) {
     dirty.delete(day);
     const obj = {};
@@ -593,6 +598,77 @@ function materialOk(it) {
   return bodyUsable(it && it.body);
 }
 
+// ---------- فحوصات النشر ----------
+// لينك المقال المرجعي: لازم يكون مقال حقيقي، مش صفحة تاج ولا قسم ولا بحث ولا لينك تحويل من جوجل
+function isRealArticleUrl(url) {
+  const s = String(url || '').trim();
+  if (!/^https?:\/\//i.test(s)) return false;
+  let u;
+  try { u = new URL(s); } catch { return false; }
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  let path = u.pathname || '/';
+  try { path = decodeURIComponent(path); } catch {}
+  const q = (u.search || '').toLowerCase();
+  if (host === 'news.google.com' || host === 'news.googleusercontent.com') return false;
+  if (path === '/' || path === '') return false;
+  if (/\/tags?(\/|$)/i.test(path)) return false;
+  if (/tag=/i.test(q)) return false;
+  if (/\/(search|category|categories|section|sections|topic|topics)(\/|$)/i.test(path)) return false;
+  if (/(^|&)(q|s|query|search)=/.test(q)) return false;
+  return true;
+}
+
+const STOPWORDS = new Set(['اليوم', 'النهاردة', 'برنامج', 'مباراة', 'ضد', 'في', 'من', 'على', 'عن', 'مع', 'الى', 'إلى', 'كأس', 'دوري', 'خبر', 'أخبار', 'بعد', 'قبل', 'حول', 'بين']);
+function topicMatch(text, it) {
+  const t = String(text || '');
+  const words = (s, min) => String(s || '').split(/[\s،.,:;؟!()"'«»\-–]+/).filter((w) => w.length >= min && !STOPWORDS.has(w));
+  if (words((it && it.title) || '', 3).some((w) => t.includes(w))) return true;
+  return words((it && it.anchor && it.anchor.title) || '', 4).some((w) => t.includes(w));
+}
+
+// سجل أسماء المصادر المعروفة: من أرشيفنا نفسه (مش قايمة خارجية)
+let outletRegistry = null;
+let outletRegistrySize = -1;
+function knownOutlets() {
+  if (outletRegistry && outletRegistrySize === map.size) return outletRegistry;
+  const set = new Set();
+  for (const r of map.values()) if (r && r.s) set.add(String(r.s).trim());
+  outletRegistry = set;
+  outletRegistrySize = map.size;
+  return set;
+}
+function otherOutletNamed(text, it) {
+  const tl = normName(text);
+  const anchor = normName((it && it.source) || '');
+  const list = new Set([...knownOutlets()]);
+  for (const n of ((it && it.news) || [])) if (n && n.source) list.add(String(n.source).trim());
+  for (const name of list) {
+    const n = normName(String(name));
+    if (!n || n.length < 4) continue;
+    if (n === anchor || n.includes(anchor) || anchor.includes(n)) continue;
+    if (mentionsName(tl, n)) return String(name);
+  }
+  return '';
+}
+
+// عدادات الفحوصات + أمثلة محفوظة للتقرير
+const checks = { badLink: 0, otherOutlet: 0, offTopic: 0 };
+const checkSamples = [];
+let checksDirty = false;
+function logCheck(kind, it, extra) {
+  checks[kind] = (checks[kind] || 0) + 1;
+  if (checkSamples.length < 60) {
+    checkSamples.push(Object.assign({
+      kind,
+      id: (it && it.id) || '',
+      label: String((it && it.source) || ''),
+      title: String((it && it.title) || '').slice(0, 80),
+      at: Date.now(),
+    }, extra || {}));
+  }
+  checksDirty = true;
+}
+
 function enqueue(it, section, kind) {
   const id = it.id || itemId(it.url);
   const have = map.get(id);
@@ -669,6 +745,14 @@ async function pump() {
         continue;
       }
       bodyMiss.delete(job.id);
+      // حاجز: لينك المقال المرجعي لازم يكون مقال حقيقي (قبل ما نصرف أي طلب على المحرك)
+      const refUrl = (job.it.anchor && job.it.anchor.url) || job.it.sourceUrl || job.it.url;
+      // قسم إكس لينكه بحث على إكس بالتصميم، فمش داخل في الفحص
+      if (job.kind !== 'social' && !isRealArticleUrl(refUrl)) {
+        logCheck('badLink', job.it, { url: String(refUrl).slice(0, 140) });
+        console.warn('[check] ' + job.id + ': لينك المقال مش مقال — مفيش صفحة');
+        continue;
+      }
       let usedAlt = false;
       let usedProvider = '';
       for (let attempt = 0; attempt < 3 && !text; attempt++) {
@@ -704,6 +788,12 @@ async function pump() {
       }
       let ok = valid(text);
       if (ok && job.kind === 'trend' && !groundedTrendStrict(ok, job.it)) ok = '';
+      // عدادات بس (٤٨ ساعة): مش بتمنع النشر
+      if (ok) {
+        const other = otherOutletNamed(ok, job.it);
+        if (other) logCheck('otherOutlet', job.it, { named: other, head: ok.slice(0, 120) });
+        if (!topicMatch(ok, job.it)) logCheck('offTopic', job.it, { head: ok.slice(0, 120) });
+      }
       if (!ok) { stats.failed++; if (job.kind === 'trend') rejected.add(job.id); console.warn('[summary] مرفوض ' + job.id); continue; }
       record(Object.assign({ id: job.id }, job.it), ok, job.section, usedAlt);
       stats.byEngine = stats.byEngine || {};
@@ -942,6 +1032,10 @@ module.exports = {
   __anchorOf: anchorOf,
   __trendMsg: trendMsg,
   __bodyUsable: bodyUsable,
+  __isRealArticleUrl: isRealArticleUrl,
+  __topicMatch: topicMatch,
+  __otherOutletNamed: otherOutletNamed,
+  checks: () => ({ badLink: checks.badLink, otherOutlet: checks.otherOutlet, offTopic: checks.offTopic, samples: checkSamples.length }),
   __materialOk: materialOk,
   __otherSourceMentioned: otherSourceMentioned,
   pinnedSource: (id) => { const r = map.get(id); return (r && r.s) || ''; },
