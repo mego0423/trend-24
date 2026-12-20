@@ -43,6 +43,8 @@ function prepare(data, cfg) {
   const hidden = new Set(cfg.hiddenItems || []);
   const blockedSrc = new Set(cfg.blockedSources || []);
   const words = cfg.blockedWords || [];
+  const hiddenPages = new Set(cfg.hiddenPages || []);
+  const unpage = (it) => (it && it.id && hiddenPages.has(it.id)) ? Object.assign({}, it, { art: '' }) : it;
 
   const allow = (kind, title, label, related) => {
     if (hidden.has(itemKey(kind, title))) return false;
@@ -54,15 +56,15 @@ function prepare(data, cfg) {
   const trendOk = (kind, it) => allow(kind, it.title, 'ترند ' + it.countryName, (it.news || []).map((n) => n.title));
   const rerank = (arr) => arr.map((it, i) => Object.assign({}, it, { rank: i + 1 }));
 
-  const egypt = rerank((data.egypt || []).filter((it) => trendOk('egypt', it)));
+  const egypt = rerank((data.egypt || []).filter((it) => trendOk('egypt', it)).map(unpage));
   const arab = (data.arab || []).map((c) => Object.assign({}, c, {
-    trends: rerank(c.trends.filter((it) => trendOk('arab', it))),
+    trends: rerank(c.trends.filter((it) => trendOk('arab', it)).map(unpage)),
   })).filter((c) => c.trends.length);
   const world = (data.world || []).map((c) => Object.assign({}, c, {
-    trends: rerank(c.trends.filter((it) => trendOk('world', it))),
+    trends: rerank(c.trends.filter((it) => trendOk('world', it)).map(unpage)),
   })).filter((c) => c.trends.length);
   // قاعدة أحمد: مفيش نشر خبر من غير تفسيره. أي خبر لسه ملخصه مش جاهز مش بيتعرض خالص
-  const ready = (arr) => (arr || []).filter((n) => n && n.art && String(n.art).trim());
+  const ready = (arr) => (arr || []).map(unpage).filter((n) => n && n.art && String(n.art).trim());
   const news = ready((data.news || []).filter((n) => allow('news', n.title, n.source)));
   const social = ready((data.social || []).filter((n) => allow('social', n.title, n.source)));
   const facebook = ready((data.facebook || []).filter((n) => allow('facebook', n.title, n.source)));

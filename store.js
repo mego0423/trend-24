@@ -10,6 +10,8 @@ const PW_FILE = path.join(DIR, 'ADMIN-PASSWORD.txt');
 const DEFAULTS = {
   sections: { egypt: true, matches: true, arab: true, news: true, social: true, games: true, wiki: true, world: true },
   hiddenItems: [],
+  // صفحات موقوفة (مش محذوفة): بتتخفي من الجمهور لحد ما تتصلح. الإرجاع = شيل الـid من القايمة
+  hiddenPages: [],
   blockedWords: [],
   blockedSources: [],
   sources: [],

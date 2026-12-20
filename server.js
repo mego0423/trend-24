@@ -268,6 +268,10 @@ const server = http.createServer(async (req, res) => {
     if (path.startsWith('/n/')) {
       const id = path.slice(3).replace(/\/+$/, '');
       const cfg = store.load();
+      // صفحة موقوفة: مش بنحذفها ولا بنغيّر نصها، بنخفيها من الجمهور لحد ما تتصلح
+      if ((cfg.hiddenPages || []).indexOf(id) >= 0) {
+        return send(res, 404, renderArticleMissing(cfg), 'text/html', req, { 'cache-control': 'no-store' });
+      }
       // لو لسه مفيش داتا لايف: بنعرض المقال من الأرشيف بدل صفحة انتظار
       const d = state.data || { egypt: [], arab: [], world: [], news: [], worldNews: [], gameNews: [], social: [], facebook: [], wiki: [], gamesTop: [] };
       const v = prepare(d, cfg);
@@ -385,6 +389,7 @@ const server = http.createServer(async (req, res) => {
           );
           [].concat(v.news || [], v.gameNews || [], v.worldNews || [], v.social || [], v.facebook || [], trendPages).forEach((x) => {
             if (!x || !x.id || !x.art || !String(x.art).trim() || seen.has(x.id)) return;
+            if ((cfg.hiddenPages || []).indexOf(x.id) >= 0) return; // الصفحات الموقوفة مش في السايت ماب
             if (!imgcheck.cachedOk(x.image)) return;
             seen.add(x.id);
             const lm = x.publishedAt ? new Date(x.publishedAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
@@ -394,6 +399,7 @@ const server = http.createServer(async (req, res) => {
       } catch {}
       summary.recent(120).forEach((r) => {
         if (!r || !r.id || seen.has(r.id)) return;
+        if ((cfg.hiddenPages || []).indexOf(r.id) >= 0) return;
         if (!summary.visible(r, cfg)) return;
         if (!imgcheck.cachedOk(r.i)) return;
         seen.add(r.id);
