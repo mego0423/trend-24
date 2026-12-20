@@ -80,7 +80,7 @@ async function verify(url) {
   if (BAD_URL.test(u)) return { ok: false, reason: 'logo-or-placeholder' };
   const ck = level + '|' + u;
   const hit = cache.get(ck);
-  if (hit && Date.now() - hit.at < (hit.ok ? OK_TTL : BAD_TTL)) return hit;
+  if (hit && Date.now() - hit.at < (hit.ok || hit.soft ? OK_TTL : BAD_TTL)) return hit;
 
   let out = { at: Date.now(), ok: false, reason: 'fetch-failed' };
   try {
@@ -101,14 +101,16 @@ async function verify(url) {
       const d = dims(buf);
       const bytes = buf.length;
       const lim = limits();
-      if (bytes > MAX_BYTES) {
-        out = { at: Date.now(), ok: false, reason: 'too-big', bytes };
+      if (bytes < 1000) {
+        out = { at: Date.now(), ok: false, reason: 'too-small', bytes };
+      } else if (bytes > MAX_BYTES) {
+        out = { at: Date.now(), ok: false, soft: true, reason: 'too-big', bytes };
       } else if (bytes < lim.bytes) {
-        out = { at: Date.now(), ok: false, reason: 'small-file', bytes };
+        out = { at: Date.now(), ok: false, soft: true, reason: 'small-file', bytes };
       } else if (!d) {
-        out = { at: Date.now(), ok: false, reason: 'no-dims', bytes };
+        out = { at: Date.now(), ok: false, soft: true, reason: 'no-dims', bytes };
       } else if (d.w < lim.w || d.h < lim.h) {
-        out = { at: Date.now(), ok: false, reason: 'small-image', bytes, w: d.w, h: d.h };
+        out = { at: Date.now(), ok: false, soft: true, reason: 'small-image', bytes, w: d.w, h: d.h };
       } else {
         out = { at: Date.now(), ok: true, reason: '', bytes, w: d.w, h: d.h };
       }
@@ -161,9 +163,11 @@ async function verifyAll(data, opts) {
       if (up !== it.image) it.image = up;
       const v = await verify(it.image);
       checked++;
-      it.imgOk = !!v.ok;
+      const soft = !v.ok && v.soft === true;
+      it.imgOk = !!v.ok || soft;
+      it.imgSoft = soft;
       it.imgReason = v.reason || '';
-      if (v.ok) ok++;
+      if (it.imgOk) ok++;
       else {
         it.imgBad = it.image;
         it.image = ''; // بنسيبها فاضية عشان images.fill يجيب صورة الخبر نفسه
@@ -230,7 +234,7 @@ function cachedOk(url) {
   const u = String(url || '').trim();
   for (const lv of ['strict', 'loose']) {
     const hit = cache.get(lv + '|' + u);
-    if (hit && hit.ok && Date.now() - hit.at < OK_TTL) return true;
+    if (hit && (hit.ok || hit.soft) && Date.now() - hit.at < OK_TTL) return true;
   }
   return false;
 }

@@ -396,12 +396,13 @@ function engine(it, kind) {
 // سلسلة المحركات: جيميني (أعلى جودة) → Groq (حصة أوسع) → المحرك البديل
 async function engineTagged(it, kind) {
   const chain = [];
+  // الترتيب: جروك الاول، وبعده جيميني، والبديل في الاخر
+  if (groqOn() && !groqDown() && groqBudgetLeft()) chain.push({ id: 'groq', alt: false, call: callGroq });
   if (geminiOn()) {
     geminiKeys().forEach((k, i) => {
       if (geminiKeyUsable(i)) chain.push({ id: 'gemini' + (i + 1), alt: false, call: (it2, kind2) => callGemini(it2, kind2, i) });
     });
   }
-  if (groqOn() && !groqDown() && groqBudgetLeft()) chain.push({ id: 'groq', alt: false, call: callGroq });
   if (!pollinationsDown()) chain.push({ id: 'alt', alt: true, call: callPollinations });
   let lastErr = null;
   for (const p of chain) {

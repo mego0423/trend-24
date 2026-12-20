@@ -377,6 +377,10 @@ const server = http.createServer(async (req, res) => {
 
     if (path === '/sitemap.xml') {
       const base = process.env.SITE_URL || 'https://trend24news.vercel.app';
+      // بعد أي restart الداتا بتاخد شوية: مننشرش سايت ماب فاضي، بنقول للكراولر يستنى
+      if (!state.data) {
+        return send(res, 503, 'sitemap warming up', 'text/plain', req, { 'cache-control': 'no-store', 'retry-after': '60' });
+      }
       const cfg = store.load();
       const seen = new Set();
       const rows = [];
@@ -398,15 +402,19 @@ const server = http.createServer(async (req, res) => {
           });
         }
       } catch {}
-      summary.recent(120).forEach((r) => {
+      // كل صفحة حية عندها تفسير بتدخل السايت ماب، مش بس اللي على الرئيسية
+      summary.recent(3000).forEach((r) => {
         if (!r || !r.id || seen.has(r.id)) return;
         if ((cfg.hiddenPages || []).indexOf(r.id) >= 0) return;
         if (!summary.visible(r, cfg)) return;
-        if (!imgcheck.cachedOk(r.i)) return;
         seen.add(r.id);
         const lm2 = r.p ? new Date(r.p).toISOString().slice(0, 10) : (r.at ? new Date(r.at).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
         rows.push('  <url><loc>' + base + '/n/' + r.id + '</loc><lastmod>' + lm2 + '</lastmod><changefreq>daily</changefreq><priority>0.6</priority></url>');
       });
+      // لو طلع سايت ماب من غير أي مقال، يبقى الداتا لسه مش جاهزة: 503 بدل خمس لينكات
+      if (!rows.length) {
+        return send(res, 503, 'sitemap warming up', 'text/plain', req, { 'cache-control': 'no-store', 'retry-after': '60' });
+      }
       // صفحات ثابتة لازم تبان للزوار ولجوجل
       const today0 = new Date().toISOString().slice(0, 10);
       [['/about', '0.5'], ['/privacy', '0.3'], ['/terms', '0.3'], ['/contact', '0.4']].forEach((pp) => {
@@ -415,7 +423,7 @@ const server = http.createServer(async (req, res) => {
       const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
         '  <url><loc>' + base + '/</loc><lastmod>' + new Date().toISOString().slice(0, 10) +
         '</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>\n' +
-        rows.slice(0, 300).join('\n') + '\n</urlset>\n';
+        rows.slice(0, 3000).join('\n') + '\n</urlset>\n';
       return send(res, 200, xml, 'application/xml', req, { 'cache-control': 'public, max-age=600' });
     }
 
