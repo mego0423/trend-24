@@ -478,6 +478,7 @@ let saveTimer = null;
 function dayKey(ts) { return new Date(ts || Date.now()).toISOString().slice(0, 10); }
 
 async function loadArchive() {
+  await loadCounters();
   if (!store.durable || !store.durable().configured) { archiveReady = true; return; }
   try {
     const files = await store.ghList('articles');
@@ -511,7 +512,7 @@ async function flush() {
   if (!store.durable || !store.durable().configured) { dirty.clear(); return; }
   if (checksDirty && store.ghPutFile) {
     checksDirty = false;
-    store.ghPutFile('counters.json', JSON.stringify({ updatedAt: Date.now(), counts: checks, samples: checkSamples }, null, 1), 'counters')
+    store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples }, null, 1), 'counters')
       .catch((e) => { checksDirty = true; console.warn('[check] counters: ' + e.message); });
   }
   for (const day of Array.from(dirty.keys())) {
@@ -655,6 +656,29 @@ function otherOutletNamed(text, it) {
 const checks = { badLink: 0, otherOutlet: 0, offTopic: 0 };
 const checkSamples = [];
 let checksDirty = false;
+let countersLoaded = false;
+let countersSince = Date.now();
+// العدادات بتتحفظ في ريبو الحالة وبتترجع عند التشغيل، عشان ما تتصفّرش مع كل restart
+async function loadCounters() {
+  if (countersLoaded) return;
+  countersLoaded = true;
+  if (!store.durable || !store.durable().configured) return;
+  try {
+    const f = await store.ghGetFile('counters.json');
+    if (!f || !f.text) return;
+    const j = JSON.parse(f.text) || {};
+    if (j.counts) {
+      checks.badLink = j.counts.badLink || 0;
+      checks.otherOutlet = j.counts.otherOutlet || 0;
+      checks.offTopic = j.counts.offTopic || 0;
+    }
+    if (Array.isArray(j.samples)) for (const x of j.samples.slice(0, 60)) if (checkSamples.length < 60) checkSamples.push(x);
+    if (j.since) countersSince = j.since;
+    console.log('[check] counters restored: ' + JSON.stringify(checks));
+  } catch (e) {
+    console.warn('[check] counters load: ' + e.message);
+  }
+}
 function logCheck(kind, it, extra) {
   checks[kind] = (checks[kind] || 0) + 1;
   if (checkSamples.length < 60) {
