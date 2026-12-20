@@ -17,6 +17,19 @@ const pathMod = require('path');
 // اخر نسخة سليمة من السايت ماب، محفوظة على القرص عشان تفضل بعد أي restart
 const SM_FILE = pathMod.join(store.DIR, 'sitemap-last.xml');
 let smLast = '';
+let smPutAt = 0;
+async function smRestore() {
+  try {
+    const f = await store.ghGetFile('sitemap-last.xml');
+    if (f && f.text && f.text.length > 200) { smLast = f.text; console.log('[sitemap] restored last copy'); }
+  } catch (e) { console.warn('[sitemap] restore: ' + e.message); }
+}
+function smPersist(xml) {
+  try { fs.mkdirSync(store.DIR, { recursive: true }); fs.writeFileSync(SM_FILE, xml); } catch {}
+  if (Date.now() - smPutAt < 10 * 60 * 1000) return;
+  smPutAt = Date.now();
+  store.ghPutFile('sitemap-last.xml', xml, 'sitemap ' + new Date().toISOString()).catch(() => {});
+}
 const images = require('./images');
 
 // كاش فحص الصور: بنقراه من ريبو الحالة قبل أول دورة، فالصفحة تبقى جاهزة بسرعة بعد أي restart
@@ -385,9 +398,10 @@ const server = http.createServer(async (req, res) => {
     if (path === '/sitemap.xml') {
       const base = process.env.SITE_URL || 'https://trend24news.vercel.app';
       // السايت ماب عمره ما بيرجع فاضي: لو الداتا لسه بتتجهز بنخدم اخر نسخة سليمة
-      const serveLast = () => {
+      const serveLast = async () => {
         let last = smLast;
         if (!last) { try { last = fs.readFileSync(SM_FILE, 'utf8'); } catch { last = ''; } }
+        if (!last) { await smRestore(); last = smLast; }
         if (last) return send(res, 200, last, 'application/xml', req, { 'cache-control': 'public, max-age=60' });
         return send(res, 503, 'sitemap warming up', 'text/plain', req, { 'cache-control': 'no-store', 'retry-after': '30' });
       };
@@ -434,7 +448,7 @@ const server = http.createServer(async (req, res) => {
         '</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>\n' +
         rows.slice(0, 3000).join('\n') + '\n</urlset>\n';
       smLast = xml;
-      try { fs.mkdirSync(store.DIR, { recursive: true }); fs.writeFileSync(SM_FILE, xml); } catch {}
+      smPersist(xml);
       return send(res, 200, xml, 'application/xml', req, { 'cache-control': 'public, max-age=600' });
     }
 
@@ -568,6 +582,7 @@ server.listen(PORT, () => {
 warmImageCache()
   .then(() => summary.loadArchive().catch(() => {}))
   .then(() => refresh())
-  .then(() => setInterval(refresh, Math.max(3, REFRESH_MIN) * 60 * 1000));
+  .then(() => setInterval(refresh, Math.max(3, REFRESH_MIN) * 60 * 1000))
+  .then(() => smRestore().catch(() => {}));
 
 process.on('SIGTERM', () => server.close(() => process.exit(0)));
