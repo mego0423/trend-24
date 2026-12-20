@@ -638,6 +638,18 @@ function knownOutlets() {
   outletRegistrySize = map.size;
   return set;
 }
+const CITE_PHRASES = ['حسب', 'وفق', 'وفقًا', 'وفقا', 'نقلا', 'نقلًا', 'بحسب', 'كما نشر', 'كما ذكر', 'كما قالت', 'كما أكد', 'ذكرت', 'أفادت', 'قالت', 'أعلنت', 'كشف', 'أوضحت'];
+function citedName(text, name) {
+  const t = String(text || '');
+  const esc = String(name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!esc) return false;
+  for (const ph of CITE_PHRASES) {
+    const re = new RegExp(ph.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^\\n]{0,18}?' + esc, 'i');
+    if (re.test(t)) return true;
+  }
+  return false;
+}
+
 function otherOutletNamed(text, it) {
   const tl = normName(text);
   const anchor = normName((it && it.source) || '');
@@ -653,7 +665,7 @@ function otherOutletNamed(text, it) {
 }
 
 // عدادات الفحوصات + أمثلة محفوظة للتقرير
-const checks = { badLink: 0, otherOutlet: 0, offTopic: 0 };
+const checks = { badLink: 0, otherOutletCited: 0, otherOutletBare: 0, offTopic: 0 };
 const checkSamples = [];
 let checksDirty = false;
 let countersLoaded = false;
@@ -669,7 +681,8 @@ async function loadCounters() {
     const j = JSON.parse(f.text) || {};
     if (j.counts) {
       checks.badLink = j.counts.badLink || 0;
-      checks.otherOutlet = j.counts.otherOutlet || 0;
+      checks.otherOutletCited = j.counts.otherOutletCited || 0;
+      checks.otherOutletBare = j.counts.otherOutletBare || j.counts.otherOutlet || 0;
       checks.offTopic = j.counts.offTopic || 0;
     }
     if (Array.isArray(j.samples)) for (const x of j.samples.slice(0, 60)) if (checkSamples.length < 60) checkSamples.push(x);
@@ -815,7 +828,10 @@ async function pump() {
       // عدادات بس (٤٨ ساعة): مش بتمنع النشر
       if (ok) {
         const other = otherOutletNamed(ok, job.it);
-        if (other) logCheck('otherOutlet', job.it, { named: other, head: ok.slice(0, 120) });
+        if (other) {
+          const cited = citedName(ok, other);
+          logCheck(cited ? 'otherOutletCited' : 'otherOutletBare', job.it, { named: other, cited, head: ok.slice(0, 120) });
+        }
         if (!topicMatch(ok, job.it)) logCheck('offTopic', job.it, { head: ok.slice(0, 120) });
       }
       if (!ok) { stats.failed++; if (job.kind === 'trend') rejected.add(job.id); console.warn('[summary] مرفوض ' + job.id); continue; }
@@ -1059,7 +1075,14 @@ module.exports = {
   __isRealArticleUrl: isRealArticleUrl,
   __topicMatch: topicMatch,
   __otherOutletNamed: otherOutletNamed,
-  checks: () => ({ badLink: checks.badLink, otherOutlet: checks.otherOutlet, offTopic: checks.offTopic, samples: checkSamples.length }),
+  __citedName: citedName,
+  checks: () => ({
+    badLink: checks.badLink,
+    otherOutletCited: checks.otherOutletCited,
+    otherOutletBare: checks.otherOutletBare,
+    offTopic: checks.offTopic,
+    samples: checkSamples.length,
+  }),
   __materialOk: materialOk,
   __otherSourceMentioned: otherSourceMentioned,
   pinnedSource: (id) => { const r = map.get(id); return (r && r.s) || ''; },
