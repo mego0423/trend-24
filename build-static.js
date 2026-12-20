@@ -39,17 +39,22 @@ async function fillFromFeed(data) {
   // فالصفحة الثابتة كانت بتتولد بـ«أخبار دلوقت 0 خبر» وتفضل كده لحد ما العميل يجيب
   // /api/feed. بنكمّل الأقسام الفاضية من نفس الـfeed الجاهز (عدّى بوابة النشر أصلًا)
   // عشان الأخبار تبقى ظاهرة في الـHTML نفسه من أول تحميل.
-  if (data.news && data.news.length && data.gameNews && data.gameNews.length && data.gamesTop && data.gamesTop.length) return;
+  const readyCount = (arr) => (arr || []).filter((n) => n && n.title && n.art && String(n.art).trim()).length;
+  data.games = data.games || {};
+  if (readyCount(data.news) && readyCount(data.games.news) && data.games.top && data.games.top.length) return;
   try {
     const base = process.env.SITE_URL || 'https://trend24news.vercel.app';
     const r = await fetch(base + '/api/feed', { signal: AbortSignal.timeout(25000) });
     if (!r.ok) return;
     const feed = await r.json();
     const ready = (arr) => (arr || []).filter((n) => n && n.title && n.art && n.imgOk !== false);
-    if (!data.news || !data.news.length) data.news = ready(feed.news);
-    if (!data.gameNews || !data.gameNews.length) data.gameNews = ready(feed.gameNews);
-    if (!data.gamesTop || !data.gamesTop.length) data.gamesTop = (feed.gamesTop || []).filter((g) => g && g.title);
-    console.log('fillFromFeed: news=' + data.news.length + ' gameNews=' + data.gameNews.length + ' gamesTop=' + data.gamesTop.length);
+    // أخبار collect وقت البناء ممكن تبقى موجودة بس من غير تفسير (art)، وبوابة
+    // النشر في render بتحذفها كلها فالقسم يطلع صفر. بنستبدلها بالجاهزة من الـfeed
+    // لو الجاهز عندنا أقل.
+    if (readyCount(data.news) < ready(feed.news).length) data.news = ready(feed.news);
+    if (readyCount(data.games.news) < ready(feed.gameNews).length) data.games.news = ready(feed.gameNews);
+    if (!data.games.top || !data.games.top.length) data.games.top = (feed.gamesTop || []).filter((g) => g && g.title);
+    console.log('fillFromFeed: news=' + readyCount(data.news) + ' gameNews=' + readyCount(data.games.news) + ' gamesTop=' + data.games.top.length);
   } catch (e) {
     console.log('fillFromFeed failed: ' + (e && e.message));
   }
