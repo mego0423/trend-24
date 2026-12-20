@@ -34,8 +34,30 @@ function redirects() {
   return lines.join('\n') + '\n';
 }
 
+async function fillFromFeed(data) {
+  // وقت البناء على Vercel بوابة الأخبار ممكن تطلع صفر (التفسيرات لسه ما اتزامنتش)،
+  // فالصفحة الثابتة كانت بتتولد بـ«أخبار دلوقت 0 خبر» وتفضل كده لحد ما العميل يجيب
+  // /api/feed. بنكمّل الأقسام الفاضية من نفس الـfeed الجاهز (عدّى بوابة النشر أصلًا)
+  // عشان الأخبار تبقى ظاهرة في الـHTML نفسه من أول تحميل.
+  if (data.news && data.news.length && data.gameNews && data.gameNews.length && data.gamesTop && data.gamesTop.length) return;
+  try {
+    const base = process.env.SITE_URL || 'https://trend24news.vercel.app';
+    const r = await fetch(base + '/api/feed', { signal: AbortSignal.timeout(25000) });
+    if (!r.ok) return;
+    const feed = await r.json();
+    const ready = (arr) => (arr || []).filter((n) => n && n.title && n.art && n.imgOk !== false);
+    if (!data.news || !data.news.length) data.news = ready(feed.news);
+    if (!data.gameNews || !data.gameNews.length) data.gameNews = ready(feed.gameNews);
+    if (!data.gamesTop || !data.gamesTop.length) data.gamesTop = (feed.gamesTop || []).filter((g) => g && g.title);
+    console.log('fillFromFeed: news=' + data.news.length + ' gameNews=' + data.gameNews.length + ' gamesTop=' + data.gamesTop.length);
+  } catch (e) {
+    console.log('fillFromFeed failed: ' + (e && e.message));
+  }
+}
+
 (async () => {
   const data = await collect();
+  await fillFromFeed(data);
   data.updatedAt = Date.now();
   const outDir = path.join(__dirname, 'public');
   fs.mkdirSync(outDir, { recursive: true });

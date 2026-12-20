@@ -248,8 +248,17 @@ function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').repla
       }).catch(function () {});
   }
 
-  // تحديث أول ما الصفحة تفتح
-  loadFeed().then(draw).then(function () {
+  // تحديث أول ما الصفحة تفتح، ولو الـfeed اتأخر/وقع (المصدر صاحي من النوم)
+  // بنعيد المحاولة مرتين بدل ما قسم الأخبار يفضل صفر.
+  function loadFeedRetry(tries) {
+    return loadFeed().then(function () {
+      draw();
+      if (!state.news.length && tries > 0) {
+        return new Promise(function (res) { setTimeout(res, 4000); }).then(function () { return loadFeedRetry(tries - 1); });
+      }
+    });
+  }
+  loadFeedRetry(2).then(function () {
     loadWiki().then(draw);
   }).catch(function () {});
 })();
