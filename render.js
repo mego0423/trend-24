@@ -414,7 +414,7 @@ img{max-width:100%}
 .trow .nhook{font-size:12.5px;-webkit-line-clamp:2}
 .trank{display:inline-block;min-width:19px;height:19px;line-height:19px;text-align:center;border-radius:6px;background:var(--hot);color:#fff;font-size:11.5px;font-weight:800;margin-inline-end:4px;vertical-align:1px}
 @media(max-width:700px){.trow .thumb{width:92px;height:70px}.trow .nt{font-size:15.5px}.trow .nhook{font-size:13.5px}}
-.thumb{width:74px;height:54px;object-fit:cover;border-radius:9px;flex:0 0 auto;background:var(--bg2)}
+.thumb{width:74px;height:54px;object-fit:cover;border-radius:9px;flex:0 0 auto;background:var(--bg2);background-size:cover;background-position:center;background-repeat:no-repeat}
 .thumb.empty{display:block;background:linear-gradient(135deg,#eef1f5,#f7f8fa)}
 .nbody{min-width:0;flex:1}
 .nt{display:block;font-size:13.5px;font-weight:700;line-height:1.5}
