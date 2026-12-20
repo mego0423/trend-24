@@ -470,20 +470,30 @@ function valid(text) {
  * يوم الأسبوع المذكور في الجملة بيغلب تاريخ النشر: خبر اتكتب يوم الجمعة واتنشر السبت
  * بيقول "بكرة السبت" ويقصد السبت نفسه.
  *
- * ملاحظة: نص fallback تحت لسه بيقول "النهاردة" — محتاج قرار قبل ما يتغيّر.
+ * ملاحظة: نص fallback تحت بيحسب التاريخ المطلق وقت الكتابة من تاريخ النشر، ومابيستخدمش
+ * أي كلمة وقت نسبي. لو عدّلت فيه، خلي بالك من نفس القواعد.
  */
+const AR_WD = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const AR_MON = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+function absDateAr(ms) {
+  const d = new Date(Number(ms) || Date.now());
+  return AR_WD[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + AR_MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+}
+
 // لو الموديل فشل: ملخص من نص المصدر نفسه + سطر بسيط، عشان الصفحة متبقاش فاضية أبدًا
 function fallback(it) {
   const ex = String(it.summary || '').replace(/\s+/g, ' ').trim();
   const src = it.source || 'المصدر';
   if (it.section === 'trend') {
+    const word = String(it.title || '').trim();
+    const when = absDateAr(it.publishedAt);
     const rel = (it.news || []).filter((n) => n && n.title);
     if (rel.length) {
       const relTitle = String(rel[0].title).trim().replace(/[.،,\s]+$/, '');
-      return 'الكلمة دي داخلة ترند ' + (it.countryName || 'مصر') + ' النهاردة، وأقرب خبر ليها: ' +
-        relTitle + ' — ' + (rel[0].source || 'المصدر') + '.';
+      const relSrc = rel[0].source || 'المصدر';
+      return 'الناس بتدور على «' + word + '» بعد ما ' + relSrc + ' نشر: ' + relTitle + '.';
     }
-    return 'الكلمة دي داخلة ترند ' + (it.countryName || 'مصر') + ' النهاردة، ولسه مفيش خبر مرتبط بيها عندنا.';
+    return 'الناس بتدور على «' + word + '» في ' + (it.countryName || 'مصر') + ' يوم ' + when + '، ولسه مفيش خبر مرتبط بيها عندنا.';
   }
   if (!ex) return 'الخبر ده لسه واصل من ' + src + '، والملخص الكامل بيتجهز. التفاصيل من المصدر تحت.';
   const end = /[.!؟…]$/.test(ex) ? '' : '.';
@@ -1127,6 +1137,6 @@ module.exports = {
   pinnedSourceUrl: (id) => { const r = map.get(id); return (r && r.u) || ''; },
   perCycle: () => cycleCap(),
   groqBudget,
-  PROMPT_VERSION, itemId, decorate, decorateTrends, get, recent, recentIds, visible, record, fallback, valid, loadArchive, stats, runEngine: engine,
+  PROMPT_VERSION, itemId, decorate, decorateTrends, get, recent, recentIds, visible, record, fallback, absDateAr, valid, loadArchive, stats, runEngine: engine,
   engineName: () => (usingGemini() ? 'gemini' : 'pollinations'),
 };
