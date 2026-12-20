@@ -378,7 +378,7 @@ const server = http.createServer(async (req, res) => {
     if (path === '/sitemap.xml') {
       const base = process.env.SITE_URL || 'https://trend24news.vercel.app';
       // بعد أي restart الداتا بتاخد شوية: مننشرش سايت ماب فاضي، بنقول للكراولر يستنى
-      if (!state.data) {
+      if (!state.data || (summary.archiveReady && !summary.archiveReady())) {
         return send(res, 503, 'sitemap warming up', 'text/plain', req, { 'cache-control': 'no-store', 'retry-after': '60' });
       }
       const cfg = store.load();

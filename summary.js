@@ -1073,6 +1073,7 @@ module.exports = {
   __anchorOf: anchorOf,
   __trendMsg: trendMsg,
   __bodyUsable: bodyUsable,
+  archiveReady: () => archiveReady,
   __isRealArticleUrl: isRealArticleUrl,
   __topicMatch: topicMatch,
   __otherOutletNamed: otherOutletNamed,
