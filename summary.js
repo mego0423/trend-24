@@ -22,6 +22,9 @@ const usingGemini = () => ENGINE === 'gemini' || (ENGINE === 'auto' && !!process
 // (١٤ طلب/دقيقة) عشان يبقى أسرع من غير ما نضرب الحد وناخد 429
 const GAP_MS = Math.max(3000, Number(process.env.SUMMARY_GAP_MS || 0) || (usingGemini() ? 4200 : 46000));
 const MAX_QUEUE = Math.max(1, Number(process.env.SUMMARY_MAX_QUEUE || 60));
+const GROQ_GAP_MS = Math.max(300, Number(process.env.SUMMARY_GROQ_GAP_MS || 0) || 1200);
+const ALT_GAP_MS = Math.max(300, Number(process.env.SUMMARY_ALT_GAP_MS || 0) || 3000);
+let lastProvider = '';
 const KEEP_DAYS = Math.max(1, Number(process.env.ARTICLE_KEEP_DAYS || 21));
 // رقم نسخة البرومبت: لو اتغير، الملخصات القديمة بتتكتب تاني بالنسخة الجديدة
 const PROMPT_VERSION = 2;
@@ -764,7 +767,11 @@ async function pump() {
         }
         break;
       }
-      const gapMs = (ENGINE === 'gemini' || (ENGINE === 'auto' && process.env.GEMINI_API_KEY)) && !geminiDown() ? GAP_MS : 20000;
+      // المسافة بين العناصر على حسب المحرك اللي خدم اخر عنصر
+      const gapMs = lastProvider.startsWith('gemini') ? GAP_MS
+        : lastProvider === 'groq' ? GROQ_GAP_MS
+        : lastProvider === 'alt' ? ALT_GAP_MS
+        : (geminiOn() && !geminiDown() ? GAP_MS : 2000);
       const gap = Math.max(0, gapMs - (Date.now() - lastAt));
       if (gap) await sleep(gap);
       const job = queue.shift();
@@ -836,6 +843,7 @@ async function pump() {
         if (!topicMatch(ok, job.it)) logCheck('offTopic', job.it, { head: ok.slice(0, 120) });
       }
       if (!ok) { stats.failed++; if (job.kind === 'trend') rejected.add(job.id); console.warn('[summary] مرفوض ' + job.id); continue; }
+      lastProvider = usedProvider || (usedAlt ? 'alt' : '');
       record(Object.assign({ id: job.id }, job.it), ok, job.section, usedAlt);
       stats.byEngine = stats.byEngine || {};
       stats.byEngine[usedProvider] = (stats.byEngine[usedProvider] || 0) + 1;
@@ -1074,6 +1082,8 @@ module.exports = {
   __trendMsg: trendMsg,
   __bodyUsable: bodyUsable,
   archiveReady: () => archiveReady,
+  lastProvider: () => lastProvider,
+  gaps: () => ({ gemini: GAP_MS, groq: GROQ_GAP_MS, alt: ALT_GAP_MS }),
   __isRealArticleUrl: isRealArticleUrl,
   __topicMatch: topicMatch,
   __otherOutletNamed: otherOutletNamed,

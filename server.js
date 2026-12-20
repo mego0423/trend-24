@@ -12,6 +12,11 @@ const PORT = process.env.PORT || 3000;
 const REFRESH_MIN = Number(process.env.REFRESH_MINUTES || 10);
 const state = { data: null, at: 0, error: null, refreshing: false };
 const imgcheck = require('./imgcheck');
+const fs = require('fs');
+const pathMod = require('path');
+// اخر نسخة سليمة من السايت ماب، محفوظة على القرص عشان تفضل بعد أي restart
+const SM_FILE = pathMod.join(store.DIR, 'sitemap-last.xml');
+let smLast = '';
 const images = require('./images');
 
 // كاش فحص الصور: بنقراه من ريبو الحالة قبل أول دورة، فالصفحة تبقى جاهزة بسرعة بعد أي restart
@@ -236,6 +241,8 @@ const server = http.createServer(async (req, res) => {
         hasGroq: !!process.env.GROQ_API_KEY,
         groq: summary.groqBudget(),
         heldNoBody: summary.stats.heldNoBody || 0,
+        lastProvider: summary.lastProvider(),
+        gaps: summary.gaps(),
         checks: summary.checks(),
         gate: {
           heldNoSummary: imgcheck.stats.heldNoSummary,
@@ -377,10 +384,14 @@ const server = http.createServer(async (req, res) => {
 
     if (path === '/sitemap.xml') {
       const base = process.env.SITE_URL || 'https://trend24news.vercel.app';
-      // بعد أي restart الداتا بتاخد شوية: مننشرش سايت ماب فاضي، بنقول للكراولر يستنى
-      if (!state.data || (summary.archiveReady && !summary.archiveReady())) {
-        return send(res, 503, 'sitemap warming up', 'text/plain', req, { 'cache-control': 'no-store', 'retry-after': '60' });
-      }
+      // السايت ماب عمره ما بيرجع فاضي: لو الداتا لسه بتتجهز بنخدم اخر نسخة سليمة
+      const serveLast = () => {
+        let last = smLast;
+        if (!last) { try { last = fs.readFileSync(SM_FILE, 'utf8'); } catch { last = ''; } }
+        if (last) return send(res, 200, last, 'application/xml', req, { 'cache-control': 'public, max-age=60' });
+        return send(res, 503, 'sitemap warming up', 'text/plain', req, { 'cache-control': 'no-store', 'retry-after': '30' });
+      };
+      if (!state.data || (summary.archiveReady && !summary.archiveReady())) return serveLast();
       const cfg = store.load();
       const seen = new Set();
       const rows = [];
@@ -412,9 +423,7 @@ const server = http.createServer(async (req, res) => {
         rows.push('  <url><loc>' + base + '/n/' + r.id + '</loc><lastmod>' + lm2 + '</lastmod><changefreq>daily</changefreq><priority>0.6</priority></url>');
       });
       // لو طلع سايت ماب من غير أي مقال، يبقى الداتا لسه مش جاهزة: 503 بدل خمس لينكات
-      if (!rows.length) {
-        return send(res, 503, 'sitemap warming up', 'text/plain', req, { 'cache-control': 'no-store', 'retry-after': '60' });
-      }
+      if (!rows.length) return serveLast();
       // صفحات ثابتة لازم تبان للزوار ولجوجل
       const today0 = new Date().toISOString().slice(0, 10);
       [['/about', '0.5'], ['/privacy', '0.3'], ['/terms', '0.3'], ['/contact', '0.4']].forEach((pp) => {
@@ -424,6 +433,8 @@ const server = http.createServer(async (req, res) => {
         '  <url><loc>' + base + '/</loc><lastmod>' + new Date().toISOString().slice(0, 10) +
         '</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>\n' +
         rows.slice(0, 3000).join('\n') + '\n</urlset>\n';
+      smLast = xml;
+      try { fs.mkdirSync(store.DIR, { recursive: true }); fs.writeFileSync(SM_FILE, xml); } catch {}
       return send(res, 200, xml, 'application/xml', req, { 'cache-control': 'public, max-age=600' });
     }
 
