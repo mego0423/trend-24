@@ -627,6 +627,32 @@ function visible(rec, cfg) {
   return true;
 }
 
+/* ---------- بوابة الرقة (٢١ ديسمبر) ----------
+ * الصفحات اللي كنا بنخفيها تاني يوم (سطر وهاشتاج ولينك، أو نص مش بيقول حاجة،
+ * أو نص مش بيسمّي المصدر اللي اللابل بيعرضه) مالهاش لازمة تتنشر من الأول.
+ * البوابة دي بتسيبها في الطابور بدل ما تتنشر، وبعد ٣ محاولات بتسقطها.
+ */
+function outletInText(text, it) {
+  const raw = String((it && it.source) || '').replace(/^الخبر من\s*/, '').trim();
+  if (!raw) return true; // مفيش مصدر معلن: مش بنحجب
+  const t = normName(text);
+  const s = normName(raw);
+  if (s && t.includes(s)) return true;
+  const first = s.split(/\s+/)[0];
+  if (first && first.length >= 3 && t.includes(first)) return true;
+  return false;
+}
+
+function thinReason(text, it) {
+  const t = String(text || '').trim();
+  if (!t) return 'empty';
+  const noTags = t.replace(/#[^\s#]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (noTags.length < 120) return 'short';
+  if (!/[.؟!…]/.test(noTags)) return 'no-sentence';
+  if (!outletInText(t, it)) return 'no-outlet';
+  return '';
+}
+
 /* ---------- الطابور ---------- */
 const queue = [];
 const queued = new Set();
@@ -636,6 +662,7 @@ let lastAt = 0;
 const stats = { done: 0, failed: 0, queued: 0, heldNoBody: 0 };
 // صفوف اتأجلت لأن نص المقال الأصلي مش متاح: مش بنعيد المحاولة عليها كل دورة
 const bodyMiss = new Map();
+const thinMiss = new Map(); // كام مرة النص طلع رقيق: بعد ٣ بنسقط العنصر
 
 // نص المقال الأصلي: لازم يكون فيه كلام حقيقي، مش عنوان ولا وصف سطر واحد
 function bodyUsable(body) {
@@ -715,7 +742,7 @@ function otherOutletNamed(text, it) {
 }
 
 // عدادات الفحوصات + أمثلة محفوظة للتقرير
-const checks = { badLink: 0, otherOutletCited: 0, otherOutletBare: 0, offTopic: 0 };
+const checks = { badLink: 0, otherOutletCited: 0, otherOutletBare: 0, offTopic: 0, thin: 0 };
 const checkSamples = [];
 const badLinkSamples = []; // عينات badLink لوحدها، عشان الـ60 عينة العامة بتتملى بالعدادات التانية
 let checksDirty = false;
@@ -735,6 +762,7 @@ async function loadCounters() {
       checks.otherOutletCited = j.counts.otherOutletCited || 0;
       checks.otherOutletBare = j.counts.otherOutletBare || j.counts.otherOutlet || 0;
       checks.offTopic = j.counts.offTopic || 0;
+      checks.thin = j.counts.thin || 0;
     }
     if (Array.isArray(j.samples)) for (const x of j.samples.slice(0, 60)) if (checkSamples.length < 60) checkSamples.push(x);
     if (Array.isArray(j.badLinkSamples)) for (const x of j.badLinkSamples.slice(0, 12)) badLinkSamples.push(x);
@@ -903,6 +931,17 @@ async function pump() {
         if (!topicMatch(ok, job.it)) logCheck('offTopic', job.it, { head: ok.slice(0, 120) });
       }
       if (!ok) { stats.failed++; if (job.kind === 'trend') rejected.add(job.id); console.warn('[summary] مرفوض ' + job.id); continue; }
+      // بوابة الرقة: مش بننشر صفحة كنا هنخفيها بكرة
+      const thin = thinReason(ok, job.it);
+      if (thin) {
+        const n = (thinMiss.get(job.id) || 0) + 1;
+        thinMiss.set(job.id, n);
+        if (n >= 3) rejected.add(job.id);
+        stats.thin = (stats.thin || 0) + 1;
+        logCheck('thin', job.it, { why: thin, tries: n, head: ok.slice(0, 120) });
+        console.warn('[thin] ' + job.id + ': ' + thin + ' (محاولة ' + n + ')');
+        continue;
+      }
       lastProvider = usedProvider || (usedAlt ? 'alt' : '');
       record(Object.assign({ id: job.id }, job.it), ok, job.section, usedAlt);
       stats.byEngine = stats.byEngine || {};
@@ -1146,6 +1185,7 @@ module.exports = {
   lastProvider: () => lastProvider,
   gaps: () => ({ gemini: GAP_MS, groq: GROQ_GAP_MS, alt: ALT_GAP_MS }),
   __isRealArticleUrl: isRealArticleUrl,
+  __thinReason: thinReason,
   __topicMatch: topicMatch,
   __otherOutletNamed: otherOutletNamed,
   __citedName: citedName,
@@ -1154,6 +1194,7 @@ module.exports = {
     otherOutletCited: checks.otherOutletCited,
     otherOutletBare: checks.otherOutletBare,
     offTopic: checks.offTopic,
+    thin: checks.thin,
     samples: checkSamples.length,
     badLinkSamples: badLinkSamples.slice(-5),
   }),
