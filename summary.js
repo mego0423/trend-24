@@ -309,7 +309,10 @@ function groqBudget() {
     tokens: groqTok,
     reqLimit: Math.floor(GROQ_RPD * BUDGET_MARGIN),
     tokLimit: Math.floor(GROQ_TPD * BUDGET_MARGIN),
-    itemsLeft: groqItemsLeft(),
+    // لو Groq قافل، الرقم الحقيقي صفر: العدّاد المحلي مش دليل على إن الحصة موجودة
+    itemsLeft: groqDown() ? 0 : groqItemsLeft(),
+    blocked: groqDown(),
+    blockedUntil: groqBlockedUntil || 0,
     avgTokens: avgTokPerItem(),
     model: groqModel || GROQ_MODELS()[0],
     lastError: groqLastError,
@@ -543,7 +546,7 @@ async function flush() {
   if (!store.durable || !store.durable().configured) { dirty.clear(); return; }
   if (checksDirty && store.ghPutFile) {
     checksDirty = false;
-    store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples, badLinkSamples }, null, 1), 'counters')
+    store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples, badLinkSamples, budget: { day: budgetDay, req: groqReq, tok: groqTok, samples: tokSamples, sum: tokSum } }, null, 1), 'counters')
       .catch((e) => { checksDirty = true; console.warn('[check] counters: ' + e.message); });
   }
   for (const day of Array.from(dirty.keys())) {
@@ -728,6 +731,14 @@ async function loadCounters() {
     }
     if (Array.isArray(j.samples)) for (const x of j.samples.slice(0, 60)) if (checkSamples.length < 60) checkSamples.push(x);
     if (Array.isArray(j.badLinkSamples)) for (const x of j.badLinkSamples.slice(0, 12)) badLinkSamples.push(x);
+    if (j.budget && j.budget.day === new Date().toISOString().slice(0, 10)) {
+      // استهلاك Groq بيترجع مع الـrestart: من غير كده العدّاد بيقول حصة موجودة وهي خلصانة
+      groqReq = Number(j.budget.req) || 0;
+      groqTok = Number(j.budget.tok) || 0;
+      tokSamples = Number(j.budget.samples) || 0;
+      tokSum = Number(j.budget.sum) || 0;
+      console.log('[budget] Groq restored: ' + groqReq + ' req / ' + groqTok + ' tok');
+    }
     if (j.since) countersSince = j.since;
     console.log('[check] counters restored: ' + JSON.stringify(checks));
   } catch (e) {
@@ -895,6 +906,7 @@ async function pump() {
       }
       stats.done++;
       written++;
+      checksDirty = true; // كمان عشان ميزانية Groq تتحفظ مع العدادات
       stats.queued = queue.length;
     }
   } finally {
