@@ -644,11 +644,21 @@ function outletInText(text, it) {
   return false;
 }
 
+// مصدر إكس أو عنوان بهاشتاج: مفيش صفحة أبدًا، مهما كتب المحرك
+function isXItem(it) {
+  const src = String((it && it.source) || '');
+  if (/إكس|تويتر|(^|\W)(x|twitter)(\W|$)/i.test(src)) return true;
+  const title = String((it && it.title) || '').trim();
+  if (title.startsWith('#')) return true;
+  return false;
+}
+
 function thinReason(text, it) {
   const t = String(text || '').trim();
   if (!t) return 'empty';
+  if (isXItem(it)) return 'x-source';
   const noTags = t.replace(/#[^\s#]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (noTags.length < 120) return 'short';
+  if (noTags.length < 150) return 'short'; // أقل من فقرة حقيقية
   if (!/[.؟!…]/.test(noTags)) return 'no-sentence';
   if (!outletInText(t, it)) return 'no-outlet';
   return '';
@@ -1192,6 +1202,7 @@ module.exports = {
   gaps: () => ({ gemini: GAP_MS, groq: GROQ_GAP_MS, alt: ALT_GAP_MS }),
   __isRealArticleUrl: isRealArticleUrl,
   __thinReason: thinReason,
+  __isXItem: isXItem,
   __topicMatch: topicMatch,
   __otherOutletNamed: otherOutletNamed,
   __citedName: citedName,
