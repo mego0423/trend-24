@@ -134,6 +134,23 @@ function trendAnchorFields(news, title) {
     anchor: anchor ? { title: anchor.title, url: anchor.url, source } : null,
   };
 }
+// قسم مصر عربي: أي ترند جوجل بيلزق له مقال مش عربي (بولندي، برتغالي، إنجليزي…)
+// بيتشال من الترند، ولو مبقى له ولا مقال عربي الترند نفسه بيتشال من القسم
+// بدل ما يتنشر بمصدر أجنبي أو بعنوان مش عربي.
+function arabicOnlyTrend(it) {
+  const news = (it && it.news) || [];
+  if (!news.length) return it; // مفيش أخبار أصلًا: سلوكه زي ما هو
+  const ar = news.filter((n) => /[\u0600-\u06FF]/.test(String((n && n.title) || '')));
+  if (!ar.length) return null;
+  const fields = trendAnchorFields(ar, it.title);
+  return Object.assign({}, it, {
+    news: ar.slice(0, 3),
+    url: fields.url,
+    source: fields.source,
+    anchor: fields.anchor,
+  });
+}
+
 function anchorOfNews(news) {
   const list = (news || []).filter((n) => n && n.title && n.url);
   if (!list.length) return null;
@@ -494,6 +511,12 @@ async function collect() {
     timed('مباريات', () => fixtures.load(), { days: [], count: 0 }),
   ]);
 
+  // مصر بس: بنشيل أي ترند مصري مالوش ولا مقال عربي
+  const egyptAr = egypt.map(arabicOnlyTrend).filter(Boolean);
+  if (egyptAr.length !== egypt.length) {
+    console.log('[trends] مصر: اتشال ' + (egypt.length - egyptAr.length) + ' ترند بمصدر مش عربي');
+  }
+
   // مصادر المستخدم من لوحة التحكم
   let customNews = [];
   try {
@@ -580,7 +603,7 @@ async function collect() {
   // صور صفوف الترند: كل ترند بيجيب صورة من الخبر اللي بيتكلم عنه
   await timed('صور الترند', async () => {
     const rows = [].concat(
-      egypt,
+      egyptAr,
       social,
       facebook,
       arabLists.reduce((a, c) => a.concat(c.trends.slice(0, 3)), []),
@@ -593,7 +616,7 @@ async function collect() {
 
   return {
     updatedAt: Date.now(),
-    egypt,
+    egypt: egyptAr,
     arab: arabLists.filter((c) => c.trends.length),
     world: worldLists.filter((c) => c.trends.length),
     news: deduped.slice(0, 24),
