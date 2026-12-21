@@ -554,7 +554,7 @@ async function flush() {
   if (!store.durable || !store.durable().configured) { dirty.clear(); return; }
   if (checksDirty && store.ghPutFile) {
     checksDirty = false;
-    store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples, badLinkSamples, budget: { day: budgetDay, req: groqReq, tok: groqTok, samples: tokSamples, sum: tokSum } }, null, 1), 'counters')
+    store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples, badLinkSamples, thinSamples, budget: { day: budgetDay, req: groqReq, tok: groqTok, samples: tokSamples, sum: tokSum } }, null, 1), 'counters')
       .catch((e) => { checksDirty = true; console.warn('[check] counters: ' + e.message); });
   }
   for (const day of Array.from(dirty.keys())) {
@@ -746,6 +746,7 @@ function otherOutletNamed(text, it) {
 const checks = { badLink: 0, otherOutletCited: 0, otherOutletBare: 0, offTopic: 0, thin: 0 };
 const checkSamples = [];
 const badLinkSamples = []; // عينات badLink لوحدها، عشان الـ60 عينة العامة بتتملى بالعدادات التانية
+const thinSamples = []; // وعينات بوابة الرقة كمان، عشان نعرف السبب لكل واحدة
 let checksDirty = false;
 let countersLoaded = false;
 let countersSince = Date.now();
@@ -767,6 +768,7 @@ async function loadCounters() {
     }
     if (Array.isArray(j.samples)) for (const x of j.samples.slice(0, 60)) if (checkSamples.length < 60) checkSamples.push(x);
     if (Array.isArray(j.badLinkSamples)) for (const x of j.badLinkSamples.slice(0, 12)) badLinkSamples.push(x);
+    if (Array.isArray(j.thinSamples)) for (const x of j.thinSamples.slice(0, 15)) thinSamples.push(x);
     if (j.budget && j.budget.day === new Date().toISOString().slice(0, 10)) {
       // استهلاك Groq بيترجع مع الـrestart: من غير كده العدّاد بيقول حصة موجودة وهي خلصانة
       groqReq = Number(j.budget.req) || 0;
@@ -783,6 +785,9 @@ async function loadCounters() {
 }
 function logCheck(kind, it, extra) {
   checks[kind] = (checks[kind] || 0) + 1;
+  if (kind === 'thin' && thinSamples.length < 15) {
+    thinSamples.push(Object.assign({ kind, id: (it && it.id) || '', label: String((it && it.source) || ''), title: String((it && it.title) || '').slice(0, 80), at: Date.now() }, extra || {}));
+  }
   if (kind === 'badLink' && badLinkSamples.length < 12) {
     badLinkSamples.push(Object.assign({ kind, id: (it && it.id) || '', label: String((it && it.source) || ''), title: String((it && it.title) || '').slice(0, 80), at: Date.now() }, extra || {}));
   }
@@ -1198,6 +1203,7 @@ module.exports = {
     thin: checks.thin,
     samples: checkSamples.length,
     badLinkSamples: badLinkSamples.slice(-5),
+    thinSamples: thinSamples.slice(-5),
   }),
   __materialOk: materialOk,
   __otherSourceMentioned: otherSourceMentioned,
