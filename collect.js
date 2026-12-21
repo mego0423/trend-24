@@ -142,7 +142,12 @@ function arabicOnlyTrend(it) {
   if (!news.length) return it; // مفيش أخبار أصلًا: سلوكه زي ما هو
   const ar = news.filter((n) => /[\u0600-\u06FF]/.test(String((n && n.title) || '')));
   if (!ar.length) return null;
-  const fields = trendAnchorFields(ar, it.title);
+  // مصدر متثبت من الأول ما بيتغيرش: بنختار نفس المصدر لو لسه موجود في الأخبار العربية
+  const keep = String(it.source || '').trim();
+  const same = keep ? ar.find((n) => String((n && n.source) || '').trim() === keep) : null;
+  const fields = same
+    ? { url: same.url, source: same.source, anchor: { title: same.title, url: same.url, source: same.source } }
+    : trendAnchorFields(ar, it.title);
   return Object.assign({}, it, {
     news: ar.slice(0, 3),
     url: fields.url,

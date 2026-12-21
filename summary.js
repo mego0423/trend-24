@@ -736,9 +736,18 @@ function topicMatch(text, it) {
 // سجل أسماء المصادر المعروفة: من أرشيفنا نفسه (مش قايمة خارجية)
 let outletRegistry = null;
 let outletRegistrySize = -1;
+// أسماء المصادر الكبيرة معروفة من غير ما نستنى الأرشيف يتحمل،
+// عشان فحص "نص بيذكر مصدر تاني" يشتغل من أول ثانية بعد أي restart
+const BASE_OUTLETS = [
+  'اليوم السابع', 'الشروق', 'الأهرام', 'المصري اليوم', 'صدى البلد', 'البيان',
+  'الجزيرة نت', 'سكاي نيوز عربية', 'مونت كارلو الدولية', 'يلاكورة',
+  'بي بي سي عربي', 'CNN عربي', 'روسيا اليوم', 'رويترز', 'أسوشيتد برس', 'فرانس برس',
+  'العين الإخبارية', 'الشرق الأوسط', 'سيدتي', 'مصراوي', 'الوفد', 'عكاظ',
+  'بوابة أخبار اليوم', 'القاهرة 24', 'الاتحاد', 'الخليج',
+];
 function knownOutlets() {
   if (outletRegistry && outletRegistrySize === map.size) return outletRegistry;
-  const set = new Set();
+  const set = new Set(BASE_OUTLETS);
   for (const r of map.values()) if (r && r.s) set.add(String(r.s).trim());
   outletRegistry = set;
   outletRegistrySize = map.size;
@@ -770,11 +779,24 @@ function otherOutletNamed(text, it) {
   return '';
 }
 
+// تعديل محرر (editorial.json) بيتحط على الصفحة زي أي نص تاني: لازم يكون عن نفس المصدر
+// اللي الصفحة بتذيعه دلوقت، وميكونش اتكتب قبل ما الصفحة تتحرك لمصدر تاني.
+// من غير الفحص ده، تعديل صح وقت كتابته بيتنشر على مصدر مختلف ويبقى غلط.
+function editorialHoldReason(it, text, rec) {
+  const named = otherOutletNamed(text, it);
+  if (named) return { why: 'names-other-outlet', named };
+  const pinned = String((rec && rec.u) || '');
+  const live = String((it && it.url) || '');
+  if (pinned && live && pinned !== live) return { why: 'anchor-moved', pinned, live };
+  return null;
+}
+
 // عدادات الفحوصات + أمثلة محفوظة للتقرير
-const checks = { badLink: 0, otherOutletCited: 0, otherOutletBare: 0, offTopic: 0, thin: 0 };
+const checks = { badLink: 0, otherOutletCited: 0, otherOutletBare: 0, offTopic: 0, thin: 0, staleEdit: 0 };
 const checkSamples = [];
 const badLinkSamples = []; // عينات badLink لوحدها، عشان الـ60 عينة العامة بتتملى بالعدادات التانية
 const thinSamples = []; // وعينات بوابة الرقة كمان، عشان نعرف السبب لكل واحدة
+const staleSamples = []; // تعديلات محرر قديمة اتوقفت: الصفحة اتحركت من تحت صاحبها
 let checksDirty = false;
 let countersLoaded = false;
 let countersSince = Date.now();
@@ -813,6 +835,9 @@ async function loadCounters() {
 }
 function logCheck(kind, it, extra) {
   checks[kind] = (checks[kind] || 0) + 1;
+  if (kind === 'staleEdit' && staleSamples.length < 10) {
+    staleSamples.push(Object.assign({ kind, id: (it && it.id) || '', label: String((it && it.source) || ''), title: String((it && it.title) || '').slice(0, 80), at: Date.now() }, extra || {}));
+  }
   if (kind === 'thin' && thinSamples.length < 15) {
     thinSamples.push(Object.assign({ kind, id: (it && it.id) || '', label: String((it && it.source) || ''), title: String((it && it.title) || '').slice(0, 80), at: Date.now() }, extra || {}));
   }
@@ -1008,15 +1033,22 @@ function decorate(data) {
       if (!it || !it.url) return;
       it.id = itemId(it.url);
       it.section = section;
-      const ov = EDITORIAL[it.id];
-      if (ov && String(ov).trim()) {
-        record({ id: it.id, title: it.title, url: it.url, source: it.source, image: it.image || '', publishedAt: it.publishedAt }, ov, section);
-        it.art = String(ov).trim();
-        return;
-      }
       const rec = map.get(it.id);
       if (rec && rec.s) it.source = rec.s; // المصدر المثبّت من أول مرة
       if (rec && rec.u) it.sourceUrl = rec.u; // ولينك المصدر المثبّت معاه
+      const ov = EDITORIAL[it.id];
+      if (ov && String(ov).trim()) {
+        const held = editorialHoldReason(it, ov, rec);
+        if (held) {
+          // التعديل مبقاش يخص الصفحة دي: بيتوقف ويتسجل بدل ما يتنشر غلط
+          logCheck('staleEdit', it, held);
+          checksDirty = true;
+        } else {
+          record({ id: it.id, title: it.title, url: it.url, source: it.source, image: it.image || '', publishedAt: it.publishedAt }, ov, section);
+          it.art = String(ov).trim();
+          return;
+        }
+      }
       if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && (!rec.alt || ALT_PUBLISH)) { it.art = tidyTail(rec.x); return; }
       if (it.skipSummary) {
         // مفيش مادة حقيقية عن الترند: بنكتب سطر ثابت أمين بدل ملخص مخترع
@@ -1252,6 +1284,6 @@ module.exports = {
   pinnedSourceUrl: (id) => { const r = map.get(id); return (r && r.u) || ''; },
   perCycle: () => cycleCap(),
   groqBudget,
-  PROMPT_VERSION, itemId, decorate, decorateTrends, get, recent, recentIds, visible, record, fallback, absDateAr, valid, loadArchive, stats, runEngine: engine,
+  __editorialHoldReason: editorialHoldReason, PROMPT_VERSION, itemId, decorate, staleEdits: () => staleSamples.slice(0, 10), decorateTrends, get, recent, recentIds, visible, record, fallback, absDateAr, valid, loadArchive, stats, runEngine: engine,
   engineName: () => (usingGemini() ? 'gemini' : 'pollinations'),
 };

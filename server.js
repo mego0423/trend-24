@@ -302,6 +302,7 @@ const server = http.createServer(async (req, res) => {
         lastProvider: summary.lastProvider(),
         gaps: summary.gaps(),
         checks: summary.checks(),
+        staleEdits: summary.staleEdits ? summary.staleEdits() : [],
         gate: {
           heldNoSummary: imgcheck.stats.heldNoSummary,
           heldNoImage: imgcheck.stats.heldNoImage,
