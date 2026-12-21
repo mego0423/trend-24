@@ -436,7 +436,14 @@ const server = http.createServer(async (req, res) => {
       const serveLast = async () => {
         let last = smLast;
         if (!last) { try { last = fs.readFileSync(SM_FILE, 'utf8'); } catch { last = ''; } }
-        if (!last) { await smRestore(); last = smLast; }
+        if (!last) {
+          // بنحاول تلات مرات: قراءة الريبو ساعات بتفشل أو تتأخر أول دقيقة بعد boot
+          for (let i = 0; i < 3 && !last; i++) {
+            await smRestore();
+            last = smLast;
+            if (!last) await new Promise((r) => setTimeout(r, 1500));
+          }
+        }
         if (last) return send(res, 200, last, 'application/xml', req, { 'cache-control': 'public, max-age=60' });
         return send(res, 503, 'sitemap warming up', 'text/plain', req, { 'cache-control': 'no-store', 'retry-after': '30' });
       };
@@ -615,11 +622,13 @@ store.hydrate().then(() => store.ensurePassword());
 server.listen(PORT, () => {
   console.log('trend-24 on http://localhost:' + PORT + ' (refresh every ' + REFRESH_MIN + ' min)');
 });
+// نسخة السايت ماب والfeed بتترجع الأول، قبل أي refresh، عشان أول طلب بعد boot يلاقيها
+smRestore().catch(() => {});
+feedRestore().catch(() => {});
 warmImageCache()
   .then(() => summary.loadArchive().catch(() => {}))
   .then(() => refresh())
   .then(() => setInterval(refresh, Math.max(3, REFRESH_MIN) * 60 * 1000))
-  .then(() => smRestore().catch(() => {}))
-  .then(() => feedRestore().catch(() => {}));
+;
 
 process.on('SIGTERM', () => server.close(() => process.exit(0)));
