@@ -12,6 +12,7 @@ const PORT = process.env.PORT || 3000;
 const REFRESH_MIN = Number(process.env.REFRESH_MINUTES || 10);
 const state = { data: null, at: 0, error: null, refreshing: false };
 const imgcheck = require('./imgcheck');
+const metrics = require('./metrics');
 const fs = require('fs');
 const pathMod = require('path');
 // اخر نسخة سليمة من السايت ماب، محفوظة على القرص عشان تفضل بعد أي restart
@@ -80,16 +81,39 @@ async function gateVerify(data) {
 async function gateFill(data, need) {
   try {
     if (!need || !need.length) return;
-    const got = await images.fill(need, { limit: 80, concurrency: 6 });
-    for (const it of need) {
-      if (!it.image) { it.imgOk = false; continue; }
-      const v = await imgcheck.verify(it.image);
-      it.imgOk = !!v.ok;
-      it.imgReason = v.reason || '';
-      if (!v.ok) { it.imgBad = it.image; it.image = ''; }
+    const t0 = Date.now();
+    const BATCH_MS = 240000; // أقصى وقت للجلب في الدورة الواحدة
+    let got = 0;
+    let batch = need;
+    while (batch.length && Date.now() - t0 < BATCH_MS) {
+      const take = batch.slice(0, 60);
+      batch = batch.slice(60);
+      got += await images.fill(take, { limit: 60, concurrency: 6 });
+      for (const it of take) {
+        if (!it.image) continue;
+        const v = await imgcheck.verify(it.image);
+        const soft = !v.ok && v.soft === true;
+        it.imgOk = !!v.ok || soft;
+        it.imgSoft = soft;
+        it.imgReason = v.reason || '';
+        if (it.imgOk) { metrics.bump('imgOk'); }
+        else {
+          it.imgBad = it.image; it.image = '';
+          it.imgTries = (it.imgTries || 0) + 1;
+          metrics.bump('imgBad');
+          metrics.bump('reason', v.reason || 'unknown');
+        }
+      }
+      // اللي لسه من غير صورة بعد ما جربنا كل حاجة: بيتسجل سببه بدل ما يفضل مجهول
+      for (const it of take) {
+        if (it.image || it.imgOk === true) continue;
+        it.imgReason = it.imgReason || 'no-image-found';
+        it.imgTries = (it.imgTries || 0) + 1;
+        metrics.bump('imgNoFind');
+      }
+      imgcheck.countHeld(data);
     }
-    if (got) console.log('[gate] صور جديدة: ' + got);
-    imgcheck.countHeld(data);
+    if (got) console.log('[gate] صور جديدة: ' + got + ' | باقي: ' + batch.length);
     if (Date.now() - lastCacheSave > 20 * 60 * 1000) {
       lastCacheSave = Date.now();
       store.ghPutFile(imgcheck.CACHE_FILE, imgcheck.exportCache(), 'imgcache ' + new Date().toISOString())
@@ -103,7 +127,11 @@ async function gateFill(data, need) {
 
 function needsImage(data) {
   const pri = (it) => (it.__sec === 'news' ? 0 : it.__sec === 'games' || it.__sec === 'worldnews' ? 1 : 2);
-  return imgcheck.itemsOf(data).filter((it) => !it.image).sort((a, b) => pri(a) - pri(b)).slice(0, 80);
+  // كل العناصر الناقصة، مش أول 80 بس: العنصر اللي برّه الـ80 كان بيستنى دورة كاملة
+  // وعدّاد "مستني صورة" كان بيكبر من غير ما حد يحاول يجيب له صورة
+  return imgcheck.itemsOf(data)
+    .filter((it) => !it.image && !(it.imgReason === 'no-image-found' && (it.imgTries || 0) >= 3))
+    .sort((a, b) => pri(a) - pri(b));
 }
 
 async function refresh() {
@@ -283,10 +311,12 @@ const server = http.createServer(async (req, res) => {
           checked: imgcheck.stats.checked,
           ok: imgcheck.stats.ok,
           bad: imgcheck.stats.bad,
+          reasons: imgcheck.stats.reasons || {},
           level: imgcheck.state().level,
           strictRounds: imgcheck.state().strictRounds,
         },
         geminiKeys: [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean).length,
+        day: metrics.snapshot(),
       };
       return send(res, 200, JSON.stringify(payload), 'application/json', req, { 'cache-control': 'no-store' });
     }
@@ -625,6 +655,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 store.hydrate().then(() => store.ensurePassword());
+metrics.init().catch(() => {});
 server.listen(PORT, () => {
   console.log('trend-24 on http://localhost:' + PORT + ' (refresh every ' + REFRESH_MIN + ' min)');
 });

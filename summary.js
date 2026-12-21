@@ -3,6 +3,7 @@
 const { isExplicit } = require('./filter');
 const store = require('./store');
 const imgcheck = require('./imgcheck');
+const metrics = require('./metrics');
 
 /* ---------- id ثابت لكل خبر (نفس الحساب في السيرفر والمتصفح) ---------- */
 function itemId(url) {
@@ -921,12 +922,14 @@ async function pump() {
       if (!text) {
         const limitErr = /429|FREE_LIMIT/i.test(String((lastErr && lastErr.message) || ''));
         stats.failed++;
+        metrics.bump('engineFail', /429|FREE_LIMIT/i.test(String((lastErr && lastErr.message) || '')) ? 'limit' : 'error');
         console.warn('[summary] ' + (lastErr && lastErr.message ? lastErr.message : 'فشل'));
         if (limitErr) {
           // المحركين واصلين حدهم: بنرجّع الشغل للطابور بدل ما نرميه ونضرب طلبات على الفاضي
           queue.unshift(job);
           queued.add(job.id);
           pausedByLimit = true;
+          metrics.bump('pauses');
           if (Date.now() - lastPauseLog > 5 * 60 * 1000) {
             lastPauseLog = Date.now();
             console.warn('[summary] وقف مؤقت بسبب حد المحركين — ' + queue.length + ' ملخص مستني');
@@ -946,7 +949,7 @@ async function pump() {
         }
         if (!topicMatch(ok, job.it)) logCheck('offTopic', job.it, { head: ok.slice(0, 120) });
       }
-      if (!ok) { stats.failed++; if (job.kind === 'trend') rejected.add(job.id); console.warn('[summary] مرفوض ' + job.id); continue; }
+      if (!ok) { stats.failed++; metrics.bump('engineFail', 'rejected'); if (job.kind === 'trend') rejected.add(job.id); console.warn('[summary] مرفوض ' + job.id); continue; }
       // بوابة الرقة: مش بننشر صفحة كنا هنخفيها بكرة
       const thin = thinReason(ok, job.it);
       if (thin) {

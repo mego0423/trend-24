@@ -23,7 +23,7 @@ const OK_TTL = 6 * 60 * 60 * 1000; // صورة عدت: مش بنعيد فحصه�
 const BAD_TTL = 30 * 60 * 1000; // صورة رسبت: بنعيد المحاولة بعد نص ساعة
 
 const cache = new Map(); // url -> { at, ok, reason, w, h, bytes }
-const stats = { checked: 0, ok: 0, bad: 0, heldNoSummary: 0, heldNoImage: 0, lastAt: 0 };
+const stats = { checked: 0, ok: 0, bad: 0, heldNoSummary: 0, heldNoImage: 0, lastAt: 0, reasons: {} };
 
 // شعارات وأيقونات وأفاتارات وبيكسلات: مالهاش لازمة كصورة خبر
 const BAD_URL = /(\/logo|\/logos?\/|sprite|favicon|placeholder|\/icon[s]?\/|\/avatar|default[-_]?(image|img|thumb)|blank\.(gif|png)|pixel\.(gif|png)|spacer\.(gif|png)|1x1|transparent\.(gif|png))(\?|$|\/)/i;
@@ -194,6 +194,7 @@ function countHeld(data) {
   let noImage = 0;
   let retrying = 0;
   let ok = 0;
+  const reasons = {};
   list.forEach((it) => {
     const hasArt = !!(it.art && String(it.art).trim());
     const hasImg = it.imgOk === true;
@@ -202,13 +203,23 @@ function countHeld(data) {
     else if (!hasArt && hasImg) noSummary++;
     else if (!hasArt && !hasImg) noImage++; // ولا الاتنين: بيتحسب على الصورة لحد ما التفسير ييجي
     if (!hasImg && (it.imgTries || 0) > 0) retrying++;
+    if (!hasImg) {
+      // سبب الوقفة بالظبط: مفيش صورة خالص / صورة اترفضت / لسه ما اتفحصتش
+      let r;
+      if (!it.image) {
+        if (it.imgReason) r = it.imgReason;
+        else r = (it.imgTries || 0) > 0 ? 'no-image-found' : 'not-checked';
+      } else r = 'unverified';
+      reasons[r] = (reasons[r] || 0) + 1;
+    }
   });
   stats.heldNoSummary = noSummary;
   stats.heldNoImage = noImage;
   stats.retrying = retrying;
   stats.itemsOk = ok;
   stats.total = list.length;
-  return { heldNoSummary: noSummary, heldNoImage: noImage, retrying, ok, total: list.length };
+  stats.reasons = reasons;
+  return { heldNoSummary: noSummary, heldNoImage: noImage, retrying, ok, total: list.length, reasons };
 }
 
 // لو أكتر من نص اللي اتفحص رسب دورتين ورا بعض: الفحص صارم زيادة، فبنخففه خطوة
