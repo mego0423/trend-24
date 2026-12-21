@@ -200,10 +200,11 @@ async function callPollinations(it, kind) {
 
 // مفتاحين جيميني (مشروعين مختلفين) = حصتين في اليوم
 function geminiKeys() {
-  return [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean);
+  // تلات مفاتيح على تلات مشاريع مستقلة: كل واحد ليه حصته وكولداونه لوحده
+  return [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY_3].filter(Boolean);
 }
-const geminiKey429 = [0, 0];
-const geminiKeyBlockedUntil = [0, 0];
+const geminiKey429 = [0, 0, 0];
+const geminiKeyBlockedUntil = [0, 0, 0];
 
 async function callGemini(it, kind, keyIdx) {
   const keys = geminiKeys();

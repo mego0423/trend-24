@@ -30,6 +30,22 @@ function smPersist(xml) {
   smPutAt = Date.now();
   store.ghPutFile('sitemap-last.xml', xml, 'sitemap ' + new Date().toISOString()).catch(() => {});
 }
+// اخر نسخة سليمة من الـfeed، بنفس فكرة السايت ماب: القارئ مايشوفش feed فاضي وقت الrestart
+const FEED_FILE = pathMod.join(store.DIR, 'feed-last.json');
+let feedLast = '';
+let feedPutAt = 0;
+async function feedRestore() {
+  try {
+    const f = await store.ghGetFile('feed-last.json');
+    if (f && f.text && f.text.length > 200) { feedLast = f.text; console.log('[feed] restored last copy'); }
+  } catch (e) { console.warn('[feed] restore: ' + e.message); }
+}
+function feedPersist(json) {
+  try { fs.mkdirSync(store.DIR, { recursive: true }); fs.writeFileSync(FEED_FILE, json); } catch {}
+  if (Date.now() - feedPutAt < 10 * 60 * 1000) return;
+  feedPutAt = Date.now();
+  store.ghPutFile('feed-last.json', json, 'feed ' + new Date().toISOString()).catch(() => {});
+}
 const images = require('./images');
 
 // كاش فحص الصور: بنقراه من ريبو الحالة قبل أول دورة، فالصفحة تبقى جاهزة بسرعة بعد أي restart
@@ -277,6 +293,11 @@ const server = http.createServer(async (req, res) => {
 
     if (path === '/api/feed') {
       if (!state.data) {
+        // وقت الrestart: بنخدم اخر نسخة سليمة بدل feed فاضي
+        let last = feedLast;
+        if (!last) { try { last = fs.readFileSync(FEED_FILE, 'utf8'); } catch { last = ''; } }
+        if (!last) { await feedRestore(); last = feedLast; }
+        if (last) return send(res, 200, last, 'application/json', req, { 'cache-control': 'no-store' });
         return send(res, 200, JSON.stringify({
           ready: false, updatedAt: null, egypt: [], arab: [], world: [], news: [], worldNews: [],
           gameNews: [], social: [], facebook: [], wiki: [], gamesTop: [], fixtures: [], health: [],
@@ -284,7 +305,10 @@ const server = http.createServer(async (req, res) => {
       }
       const d = prepare(state.data, store.load());
       d.updatedAt = state.data.updatedAt;
-      return send(res, 200, JSON.stringify(d), 'application/json', req);
+      const json = JSON.stringify(d);
+      feedLast = json;
+      feedPersist(json);
+      return send(res, 200, json, 'application/json', req);
     }
 
     if (path.startsWith('/n/')) {
@@ -595,6 +619,7 @@ warmImageCache()
   .then(() => summary.loadArchive().catch(() => {}))
   .then(() => refresh())
   .then(() => setInterval(refresh, Math.max(3, REFRESH_MIN) * 60 * 1000))
-  .then(() => smRestore().catch(() => {}));
+  .then(() => smRestore().catch(() => {}))
+  .then(() => feedRestore().catch(() => {}));
 
 process.on('SIGTERM', () => server.close(() => process.exit(0)));
