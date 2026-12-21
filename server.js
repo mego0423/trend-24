@@ -289,6 +289,16 @@ const server = http.createServer(async (req, res) => {
     if (path.startsWith('/n/')) {
       const id = path.slice(3).replace(/\/+$/, '');
       const cfg = store.load();
+      // بعد أي restart الأرشيف لسه بيتحمّل: بنستنى لحد ما يجهز بدل ما نرجّع 404
+      // لصفحة كانت موجودة قبل ثانية. صفحة بطيئة أهون من صفحة ميتة.
+      if (summary.archiveReady && !summary.archiveReady()) {
+        try {
+          await Promise.race([
+            summary.loadArchive(),
+            new Promise((r) => setTimeout(r, 20000)),
+          ]);
+        } catch (e) { console.warn('[articles] استنى الأرشيف: ' + e.message); }
+      }
       // صفحة موقوفة: مش بنحذفها ولا بنغيّر نصها، بنخفيها من الجمهور لحد ما تتصلح
       if ((cfg.hiddenPages || []).indexOf(id) >= 0) {
         return send(res, 404, renderArticleMissing(cfg), 'text/html', req, { 'cache-control': 'no-store' });

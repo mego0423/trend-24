@@ -511,7 +511,12 @@ let saveTimer = null;
 
 function dayKey(ts) { return new Date(ts || Date.now()).toISOString().slice(0, 10); }
 
+let archiveLoading = null;
 async function loadArchive() {
+  if (archiveReady) return;
+  // كذا طلب في نفس اللحظة بعد restart ميضربوش نفس قراءات GitHub
+  if (archiveLoading) return archiveLoading;
+  archiveLoading = (async () => {
   await loadCounters();
   if (!store.durable || !store.durable().configured) { archiveReady = true; return; }
   try {
@@ -534,6 +539,8 @@ async function loadArchive() {
     console.warn('[articles] قراءة الأرشيف فشلت: ' + e.message);
   }
   archiveReady = true;
+  })();
+  try { await archiveLoading; } finally { archiveLoading = null; }
 }
 
 function scheduleSave(day) {
