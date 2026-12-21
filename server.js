@@ -447,7 +447,13 @@ const server = http.createServer(async (req, res) => {
         if (last) return send(res, 200, last, 'application/xml', req, { 'cache-control': 'public, max-age=60' });
         return send(res, 503, 'sitemap warming up', 'text/plain', req, { 'cache-control': 'no-store', 'retry-after': '30' });
       };
-      if (!state.data || (summary.archiveReady && !summary.archiveReady())) return serveLast();
+      // السايت ماب مش محتاج الفيد اللايف: الأرشيف لوحده كفاية، فبنستناه ونبني منه
+      if (summary.archiveReady && !summary.archiveReady()) {
+        try {
+          await Promise.race([summary.loadArchive(), new Promise((r) => setTimeout(r, 15000))]);
+        } catch {}
+      }
+      if (!state.data && !(summary.archiveReady && summary.archiveReady())) return serveLast();
       const cfg = store.load();
       const seen = new Set();
       const rows = [];
