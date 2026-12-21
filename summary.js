@@ -1059,12 +1059,13 @@ function decorate(data) {
   };
   // خبر مثبّت بالإيد (زي حالة وفاة مؤكدة): بيتحط أول القسم، وبيقع لوحده بعد ٤٨ ساعة
   const pinCut = Date.now() - 48 * 60 * 60 * 1000;
-  recent(400).filter((r) => r && r.pin && r.x && String(r.x).trim() && (r.at || 0) >= pinCut).forEach((r) => {
+  recentIds(400).filter((r) => r && r.pin && r.x && String(r.x).trim() && (r.at || 0) >= pinCut).forEach((r) => {
     const sec = r.sec || 'news';
     const list = sec === 'worldnews' ? data.worldNews : sec === 'games' ? (data.games && data.games.news) : data.news;
     if (!Array.isArray(list)) return;
     if (list.some((it) => it && it.id === r.id)) return;
-    list.unshift({ id: r.id, title: r.t, url: r.u, source: r.s, image: r.i || '', publishedAt: r.p || r.at, section: sec, art: r.x, pinned: true });
+    // الصورة اتشافت بالإيد قبل التثبيت، فبنعدّيها من فلتر الصور عشان الخبر ما يختفيش
+    list.unshift({ id: r.id, title: r.t, url: r.u, source: r.s, image: r.i || '', publishedAt: r.p || r.at, section: sec, art: r.x, imgOk: true, pinned: true });
   });
   data.news = publishable(data.news, 'news', 16);
   data.worldNews = publishable(data.worldNews, 'worldnews', 6);
