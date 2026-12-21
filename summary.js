@@ -543,7 +543,7 @@ async function flush() {
   if (!store.durable || !store.durable().configured) { dirty.clear(); return; }
   if (checksDirty && store.ghPutFile) {
     checksDirty = false;
-    store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples }, null, 1), 'counters')
+    store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples, badLinkSamples }, null, 1), 'counters')
       .catch((e) => { checksDirty = true; console.warn('[check] counters: ' + e.message); });
   }
   for (const day of Array.from(dirty.keys())) {
@@ -707,6 +707,7 @@ function otherOutletNamed(text, it) {
 // عدادات الفحوصات + أمثلة محفوظة للتقرير
 const checks = { badLink: 0, otherOutletCited: 0, otherOutletBare: 0, offTopic: 0 };
 const checkSamples = [];
+const badLinkSamples = []; // عينات badLink لوحدها، عشان الـ60 عينة العامة بتتملى بالعدادات التانية
 let checksDirty = false;
 let countersLoaded = false;
 let countersSince = Date.now();
@@ -726,6 +727,7 @@ async function loadCounters() {
       checks.offTopic = j.counts.offTopic || 0;
     }
     if (Array.isArray(j.samples)) for (const x of j.samples.slice(0, 60)) if (checkSamples.length < 60) checkSamples.push(x);
+    if (Array.isArray(j.badLinkSamples)) for (const x of j.badLinkSamples.slice(0, 12)) badLinkSamples.push(x);
     if (j.since) countersSince = j.since;
     console.log('[check] counters restored: ' + JSON.stringify(checks));
   } catch (e) {
@@ -734,6 +736,9 @@ async function loadCounters() {
 }
 function logCheck(kind, it, extra) {
   checks[kind] = (checks[kind] || 0) + 1;
+  if (kind === 'badLink' && badLinkSamples.length < 12) {
+    badLinkSamples.push(Object.assign({ kind, id: (it && it.id) || '', label: String((it && it.source) || ''), title: String((it && it.title) || '').slice(0, 80), at: Date.now() }, extra || {}));
+  }
   if (checkSamples.length < 60) {
     checkSamples.push(Object.assign({
       kind,
@@ -829,10 +834,11 @@ async function pump() {
       // حاجز: لينك المقال المرجعي لازم يكون مقال حقيقي (قبل ما نصرف أي طلب على المحرك)
       const refUrl = (job.it.anchor && job.it.anchor.url) || job.it.sourceUrl || job.it.url;
       // قسم إكس لينكه بحث على إكس بالتصميم، فمش داخل في الفحص
+      // عداد مش حاجز (٢١ ديسمبر): الحاجز كان بيبلع الصفحات لوحده. بنعدّ وبنكمّل،
+      // وكل حالة بتتحفظ بلينكها في badLinkSamples عشان نقدر نقراها بعد كده.
       if (job.kind !== 'social' && !isRealArticleUrl(refUrl)) {
-        logCheck('badLink', job.it, { url: String(refUrl).slice(0, 140) });
-        console.warn('[check] ' + job.id + ': لينك المقال مش مقال — مفيش صفحة');
-        continue;
+        logCheck('badLink', job.it, { url: String(refUrl).slice(0, 200) });
+        console.warn('[check] ' + job.id + ': لينك المقال مش مقال — ' + String(refUrl).slice(0, 160));
       }
       let usedAlt = false;
       let usedProvider = '';
@@ -1130,6 +1136,7 @@ module.exports = {
     otherOutletBare: checks.otherOutletBare,
     offTopic: checks.offTopic,
     samples: checkSamples.length,
+    badLinkSamples: badLinkSamples.slice(-5),
   }),
   __materialOk: materialOk,
   __otherSourceMentioned: otherSourceMentioned,
