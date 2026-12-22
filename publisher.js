@@ -60,19 +60,31 @@ async function publish(data, opts) {
   const index = Object.assign({}, prevIndex);
   for (const id of ids) index[id] = day;
 
+  const head = await api('/repos/' + CODE_REPO + '/commits/' + CODE_BRANCH);
+  const tree = await api('/repos/' + CODE_REPO + '/git/trees/' + head.commit.tree.sha + '?recursive=1');
+  const existing = new Map((tree.tree || []).map((x) => [x.path, x.sha]));
+
   const files = {};
   files['archive/' + day + '.json'] = today;
   // أي يوم اتغير (تعديل محرر على صفحة قديمة مثلاً) لازم يتنشر هو كمان،
   // مش يوم النهاردة بس. من غير كده الصفحة القديمة تفضل بنصها القديم على Vercel.
   const extra = new Set((opts && opts.extraDays) || []);
-  if (opts && opts.full && store.ghList) {
+  // وبنعرف "اتغير" من بصمة الملف نفسه، مش من قايمة اللي عدّله:
+  // بصمة articles/<day>.json في ريبو البيانات مقابل بصمة archive/<day>.json هنا.
+  // أي بايت اتغير في اليوم (نص، صورة، ترتيب) بيتنشر في نفس الدورة، مهما كان اللي كتبه.
+  const shaChanged = [];
+  let listed = null;
+  if (store.ghList) {
     try {
-      const list = await store.ghList('articles');
-      for (const f of list || []) {
-        const n = String(typeof f === 'string' ? f : f.name || '').replace(/\.json$/, '');
-        if (/^\d{4}-\d{2}-\d{2}$/.test(n)) extra.add(n);
-      }
+      listed = await store.ghList('articles');
     } catch (e) { console.warn('[publish] list: ' + e.message); }
+  }
+  for (const f of listed || []) {
+    const n = String(typeof f === 'string' ? f : f.name || '').replace(/\.json$/, '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(n) || n === day) continue;
+    if (opts && opts.full) { extra.add(n); continue; }
+    const want = f && f.sha;
+    if (want && want !== existing.get('archive/' + n + '.json')) { extra.add(n); shaChanged.push(n); }
   }
   const publishedDays = [];
   for (const d of extra) {
@@ -86,10 +98,6 @@ async function publish(data, opts) {
   files['archive/index.json'] = JSON.stringify(index);
   files['archive/site.json'] = JSON.stringify(publicConfig());
   if (data) files['archive/feed.json'] = JSON.stringify(data);
-
-  const head = await api('/repos/' + CODE_REPO + '/commits/' + CODE_BRANCH);
-  const tree = await api('/repos/' + CODE_REPO + '/git/trees/' + head.commit.tree.sha + '?recursive=1');
-  const existing = new Map((tree.tree || []).map((x) => [x.path, x.sha]));
 
   const changed = Object.keys(files).filter((p) => existing.get(p) !== blobSha(files[p]));
   if (!changed.length) return { skipped: 'no change', head: head.sha };
@@ -115,7 +123,7 @@ async function publish(data, opts) {
     method: 'PATCH',
     body: JSON.stringify({ sha: commit.sha }),
   });
-  return { commit: commit.sha, changed, days: publishedDays.length, daysChanged: changed.filter((x) => /^archive\/\d{4}-\d{2}-\d{2}\.json$/.test(x)).length };
+  return { commit: commit.sha, changed, days: publishedDays.length, daysChanged: changed.filter((x) => /^archive\/\d{4}-\d{2}-\d{2}\.json$/.test(x)).length, shaChanged: shaChanged.length, shaDays: shaChanged.slice(0, 5) };
 }
 
 module.exports = { publish, publicConfig };
