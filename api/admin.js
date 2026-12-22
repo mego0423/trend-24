@@ -46,6 +46,37 @@ async function feedData() {
   return { egypt: [], arab: [], news: [], wiki: [], world: [], worldNews: [] };
 }
 
+// فحص الإعدادات قبل أي كتابة: الشكل والمدى. لو رجّع سبب، مفيش كتابة خالص
+// والنسخة القديمة على الريبو تفضل زي ما هي.
+function validateConfig(c) {
+  if (!c || typeof c !== 'object') return 'الإعدادات مش كائن';
+  const sec = c.sections;
+  if (!sec || typeof sec !== 'object') return 'الأقسام ناقصة';
+  for (const k of ['egypt', 'matches', 'arab', 'news', 'games', 'wiki', 'world']) {
+    if (typeof sec[k] !== 'boolean') return 'قسم ' + k + ' مش صح';
+  }
+  for (const k of ['blockedWords', 'blockedSources', 'hiddenItems', 'hiddenPages']) {
+    if (!Array.isArray(c[k])) return k + ' مش قايمة';
+    if (c[k].some((x) => typeof x !== 'string')) return k + ' فيها حاجة مش نص';
+  }
+  if (c.sources != null) {
+    if (!Array.isArray(c.sources)) return 'المصادر مش قايمة';
+    for (const x of c.sources) {
+      if (!x || typeof x.url !== 'string' || !/^https?:\/\//.test(x.url)) return 'مصدر من غير لينك';
+    }
+  }
+  const d = c.design || {};
+  const n = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  if (!n(d.scale, 80, 140)) return 'مقاس التصميم بره المدى';
+  if (!n(d.radius, 0, 28)) return 'الاستدارة بره المدى';
+  if (!['compact', 'normal', 'wide'].includes(String(d.density))) return 'الكثافة مش صح';
+  if (!/^#[0-9a-fA-F]{6}$/.test(String(d.accent || ''))) return 'لون مش صح';
+  if (!/^#[0-9a-fA-F]{6}$/.test(String(d.accent2 || ''))) return 'لون تاني مش صح';
+  if (c.passwordHash != null && typeof c.passwordHash !== 'string') return 'هاش الباسورد مش صح';
+  if (c.sessionSecret != null && (typeof c.sessionSecret !== 'string' || c.sessionSecret.length < 16)) return 'سر الجلسة مش صح';
+  return '';
+}
+
 // محاولات دخول فاشلة: حد بسيط في الذاكرة (الدالة بتعيش دقايق، ومش حماية كاملة)
 const fails = new Map();
 function tooMany(ip) {
@@ -108,6 +139,8 @@ module.exports = async (req, res) => {
       });
     }
     noteFail(ip);
+    // تأخير ثابت على كل محاولة فاشلة: يخلي التخمين الغبي بطيء
+    await new Promise((r) => setTimeout(r, 700));
     return redirect('/admin?e=1');
   }
 
@@ -185,6 +218,12 @@ module.exports = async (req, res) => {
     }
     default:
       msg = 'مفيش حاجة اتعملت';
+  }
+  const bad = validateConfig(cfg);
+  if (bad) {
+    // مفيش كتابة: بنرجّع النسخة الصح من الريبو بدل ما نسيب الذاكرة ملوّثة
+    try { await store.hydrate(); } catch {}
+    return redirect('/admin?ok=' + encodeURIComponent('مرفوض: ' + bad + ' — الإعدادات القديمة زي ما هي'));
   }
   store.save();
   let saved = false;
