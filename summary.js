@@ -446,7 +446,10 @@ function tidyTail(t) {
   return cut.length >= 120 ? cut : x;
 }
 
-function valid(text) {
+// نفس الفحص، بس بيرجّع كمان سبب الرفض: عيب تقني في الرد (فاضي/مقطوع/مش مفهوم)
+// ولا حكم على المحتوى (لغة غلط/محتوى ممنوع). الاتنين بيتعاملوا مختلفين في الإعادة.
+const CONTENT_WHY = { latin: 1, explicit: 1 };
+function validWith(text) {
   let t = String(text || '')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/^\s*(?:الملخص|ملخص)\s*[:：]\s*/u, '')
@@ -454,21 +457,24 @@ function valid(text) {
     .replace(/[*_#`]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!t) return '';
+  if (!t) return { text: '', why: 'empty' };
   // مسافة بعد علامة نهاية الجملة لو الموديل سابها ملزوقة
   t = t.replace(/([.؟!…])(?=[^\s\d.؟!…])/g, '$1 ').replace(/\s+/g, ' ').trim();
-  if (/العنوان|الوصف|المقال بيقول|حسب النص|النص الأصلي/.test(t)) return '';
+  if (/العنوان|الوصف|المقال بيقول|حسب النص|النص الأصلي/.test(t)) return { text: '', why: 'echo' };
   const ar = (t.match(/[\u0600-\u06FF]/g) || []).length;
   const lat = (t.match(/[A-Za-z]/g) || []).length;
-  if (ar < 40) return '';
-  if (lat > ar * 0.4) return '';
+  // عربي قليل + لاتيني كتير = لغة غلط (حكم محتوى). عربي قليل وبس = رد مقطوع (عيب تقني).
+  if (ar < 40) return { text: '', why: lat >= 40 ? 'latin' : 'too-short' };
+  if (lat > ar * 0.4) return { text: '', why: 'latin' };
   const words = t.split(/\s+/).filter(Boolean).length;
-  if (words < 18 || words > 170) return '';
-  if (isExplicit(t)) return '';
+  if (words < 18) return { text: '', why: 'truncated' };
+  if (words > 170) return { text: '', why: 'rambling' };
+  if (isExplicit(t)) return { text: '', why: 'explicit' };
   if (t.length > 900) t = t.replace(/[^.؟!]*$/, '').trim() || t.slice(0, 900);
   t = tidyTail(t);
-  return t;
+  return { text: t, why: '' };
 }
+function valid(text) { return validWith(text).text; }
 
 /*
  * قاعدة التاريخ المطلق — ٣ قواعد للـmatcher، اتعلّمناها بالطريقة الصعبة (٢١ ديسمبر ٢٠٢٦):
@@ -787,6 +793,7 @@ const stats = { done: 0, failed: 0, queued: 0, heldNoBody: 0 };
 // صفوف اتأجلت لأن نص المقال الأصلي مش متاح: مش بنعيد المحاولة عليها كل دورة
 const bodyMiss = new Map();
 const thinMiss = new Map(); // كام مرة النص طلع رقيق: بعد ٣ بنسقط العنصر
+const techMiss = new Map(); // كام مرة الرد فشل فنياً (فاضي/مقطوع): محاولة تانية واحدة بس
 
 // نص المقال الأصلي: لازم يكون فيه كلام حقيقي، مش عنوان ولا وصف سطر واحد
 function bodyUsable(body) {
@@ -1141,8 +1148,11 @@ async function pump() {
         }
         continue;
       }
-      let ok = valid(text);
-      if (ok && job.kind === 'trend' && !groundedTrendStrict(ok, job.it)) ok = '';
+      const vr = validWith(text);
+      let ok = vr.text;
+      // تصنيف الرفض: عيب تقني في الرد ولا حكم على المحتوى
+      let rejectKind = ok ? '' : (CONTENT_WHY[vr.why] ? 'content' : 'technical');
+      if (ok && job.kind === 'trend' && !groundedTrendStrict(ok, job.it)) { ok = ''; rejectKind = 'content'; }
       // عدادات بس (٤٨ ساعة): مش بتمنع النشر
       if (ok) {
         const other = otherOutletNamed(ok, job.it);
@@ -1154,7 +1164,22 @@ async function pump() {
         const so = searchOpening(ok);
         if (so) logCheck('searchOpening', job.it, { head: so });
       }
-      if (!ok) { stats.failed++; metrics.bump('engineFail', 'rejected'); if (job.kind === 'trend') rejected.add(job.id); console.warn('[summary] مرفوض ' + job.id); continue; }
+      if (!ok) {
+        stats.failed++;
+        metrics.bump('engineFail', 'rejected');
+        metrics.bump('rejectKind', rejectKind || 'unknown');
+        const techTries = techMiss.get(job.id) || 0;
+        if (rejectKind === 'technical' && techTries < 1) {
+          // رد فاضي/مقطوع/غريب: ده عيب في اللحظة مش في الصف. محاولة تانية في دورة جاية،
+          // وبعد كده بنسقطه. أقصى محاولتين لأي صف.
+          techMiss.set(job.id, techTries + 1);
+          console.warn('[summary] مرفوض فنياً ' + job.id + ' (' + (vr.why || '?') + ') — محاولة تانية بعدين');
+        } else {
+          rejected.add(job.id);
+          console.warn('[summary] مرفوض ' + job.id + ' (' + rejectKind + (vr.why ? ':' + vr.why : '') + ')');
+        }
+        continue;
+      }
       // بوابة الرقة: مش بننشر صفحة كنا هنخفيها بكرة
       const thin = thinReason(ok, job.it);
       if (thin) {
@@ -1436,6 +1461,7 @@ module.exports = {
   archiveReady: () => archiveReady,
   lastProvider: () => lastProvider,
   gaps: () => ({ gemini: GAP_MS, groq: GROQ_GAP_MS, alt: ALT_GAP_MS }),
+  __validWith: validWith,
   __isRealArticleUrl: isRealArticleUrl,
   __isSearchPageUrl: isSearchPageUrl,
   __thinReason: thinReason,
