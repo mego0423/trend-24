@@ -563,6 +563,8 @@ async function applyEditorial() {
         rec.x = want; rec.v = PROMPT_VERSION; rec.alt = 0; rec.editedAt = Date.now();
         map.set(id, rec);
         if (rec.d) dirty.set(rec.d, true);
+        editorialApplied.push({ id, day: rec.d || '', at: Date.now(), via: 'memory' });
+        while (editorialApplied.length > 20) editorialApplied.shift();
         applied++;
         continue;
       }
