@@ -907,8 +907,10 @@ function logCheck(kind, it, extra) {
   if (kind === 'staleEdit' && staleSamples.length < 200) {
     staleSamples.push(Object.assign({ kind, id: (it && it.id) || '', label: String((it && it.source) || ''), title: String((it && it.title) || '').slice(0, 80), at: Date.now() }, extra || {}));
   }
-  if (kind === 'thin' && thinSamples.length < 15) {
+  if (kind === 'thin') {
+    // نافذة متحركة: آخر 15، مش أول 15. الأول-15 كانت بتتجمد فتخفي أي سبب جديد.
     thinSamples.push(Object.assign({ kind, id: (it && it.id) || '', label: String((it && it.source) || ''), title: String((it && it.title) || '').slice(0, 80), at: Date.now() }, extra || {}));
+    while (thinSamples.length > 15) thinSamples.shift();
   }
   if (kind === 'badLink' && badLinkSamples.length < 12) {
     badLinkSamples.push(Object.assign({ kind, id: (it && it.id) || '', label: String((it && it.source) || ''), title: String((it && it.title) || '').slice(0, 80), at: Date.now() }, extra || {}));
