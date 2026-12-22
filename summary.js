@@ -546,6 +546,24 @@ async function loadArchive() {
         Object.keys(obj).forEach((id) => { if (!map.has(id)) map.set(id, obj[id]); });
       } catch {}
     }
+    // تعديلات المحرر بتتطبق على السجل نفسه وقت التحميل، مش بس لما العنصر يعدي
+    // دورة جديدة. العنصر اللي خرج من الفيد كان تعديله بيضيع للأبد.
+    let ed = 0;
+    for (const [id, text] of Object.entries(EDITORIAL)) {
+      const want = String(text || '').trim();
+      if (!want) continue;
+      const rec = map.get(id);
+      if (!rec) continue;
+      if (String(rec.x || '').trim() === want) continue;
+      const item = { title: rec.t, source: rec.s, url: rec.u, news: [] };
+      const held = editorialHoldReason(item, want, rec);
+      if (held) { logCheck('staleEdit', { id, title: rec.t, source: rec.s }, held); continue; }
+      rec.x = want; rec.v = PROMPT_VERSION; rec.alt = 0; rec.editedAt = Date.now();
+      map.set(id, rec);
+      if (rec.d) dirty.set(rec.d, true);
+      ed++;
+    }
+    if (ed) { console.log('[articles] تعديلات محرر اتطبقت على ' + ed + ' صفحة'); checksDirty = true; }
     console.log('[articles] اتقرأ ' + map.size + ' صفحة من الأرشيف');
   } catch (e) {
     console.warn('[articles] قراءة الأرشيف فشلت: ' + e.message);
@@ -1086,6 +1104,11 @@ function decorate(data) {
       }
       if (rec && rec.x && (rec.v || 0) >= PROMPT_VERSION && (!rec.alt || ALT_PUBLISH)) { it.art = tidyTail(rec.x); return; }
       if (it.skipSummary) {
+        // السطر الثابت كان بيعدي من غير أي بوابة: هو نص جاهز مش نص محرك،
+        // فقواعد الوقف (مصدر إكس، عنوان هاشتاج، أسماء موقوفة) مكانتش بتتطبق عليه.
+        // ده كان الخرم اللي خلّى صفحة زي 0dk2x1l تتنشر.
+        const heldT = isXItem(it) ? 'x-source-template' : holdReason(it);
+        if (heldT) { logCheck('thin', it, { why: heldT }); checksDirty = true; return; }
         // مفيش مادة حقيقية عن الترند: بنكتب سطر ثابت أمين بدل ملخص مخترع
         record({ id: it.id, title: it.title, url: it.url, source: it.source, image: it.image || '', publishedAt: it.publishedAt },
           it.template || fallback(it), section);
