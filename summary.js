@@ -66,9 +66,9 @@ const SYS_TREND = [
   '١. اكتب ٢ لـ ٣ جمل بالمصري العادي تشرح السبب اللي ورا الترند: إيه الخبر أو الحدث أو النقاش اللي خلّى الناس تدور على الكلمة دي.',
   '٢. التفسير بيتكتب من المقال الواحد اللي تحت بس. ممنوع تخترع أرقام أو أسماء أو نتايج أو تفاصيل مش موجودة فيه، وممنوع تجيب حاجة من مقال تاني.',
   '٣. سمّي مصدر المقال ده مرة واحدة بشكل طبيعي (مثلاً: حسب الجزيرة، أو اللي نشره اليوم السابع) من غير ما تنسخ عنوانه حرفيًا.',
-  '٤. ممنوع تبدأ بجملة عامة زي "الكلمة دي من أكتر الكلمات بحثًا" أو "الناس بتدور عليها" — ادخل في السبب على طول.',
-  '   غلط: "الناس بتدور على اسم اللاعب بعد ماتش الأهلي. اللاعب سجل هدفين."',
-  '   صح: "اللاعب سجل هدفين في ماتش الأهلي يوم السبت 20 ديسمبر 2026، والكلمة دخلت الترند بعد الماتش."',
+  '٤. ممنوع أي جملة عن البحث نفسه في أول النص، ادخل في الخبر من أول كلمة.',
+  '   غلط: "الناس بتدور على كلمة نوة مع استعدادات الإسكندرية لأمطار الشتاء. المحافظة رفعت حالة الطوارئ."',
+  '   صح: "الإسكندرية رفعت حالة الطوارئ استعدادًا لأمطار الشتاء، والكلمة دخلت الترند بعد التحذيرات."',
   '٥. لو المادة قليلة اكتب جملة أو جملتين بس، ومتقولش أي حاجة مالهاش سند في العناوين.',
   '٦. ممنوع هاشتاج أو إيموجي أو سؤال بلاغي، وممنوع نسخ صياغة المصدر (متاخدش أكتر من ٣ كلمات ورا بعض حرفيًا).',
   '٧. اسم المصدر اللي هتذكره لازم يكون نفس المصدر المكتوب في سطر "المصدر" تحت، وممنوع تذكر مصدر تاني.',
@@ -787,6 +787,27 @@ function otherOutletNamed(text, it) {
   return '';
 }
 
+// أول جملة عن البحث نفسه: "الناس بتدور على كلمة..." / "الكلمة داخلة الترند..."
+// ده مش منع نشر، ده عدّاد: بنقيسه عشان يبان في التقرير بدل ما نلاقيه بالقراية.
+const SEARCH_OPENING = [
+  /(بتدور|بيدور|بيدوروا|بيدورو|تيدور|يدور|بيسألوا|بيبحثوا)\s*(على|عن|عليها|عليه)/,
+  /(أكتر|اكتر)\s*الكلمات\s*بحث/,
+  /مؤشر\s*(ال)?بحث/,
+  /(الكلمة|الكلمه)\s*(دي|ده)\s*(من|بقت|بقي)/,
+  /حجم\s*(ال)?بحث/,
+];
+// بنبص على أول مقطع بس (لحد أول فاصلة أو نقطة)، عشان جملة زي
+// "الإسكندرية رفعت الطوارئ، والكلمة دخلت الترند" متتحسبش فتح بجملة بحث.
+function searchOpening(text) {
+  const t = String(text || '').trim();
+  if (!t) return '';
+  const m = t.match(/^[^.؟!…،,\n]{0,120}/);
+  const first = (m ? m[0] : t.slice(0, 120)).trim();
+  if (first.split(/\s+/).length < 2) return '';
+  for (const re of SEARCH_OPENING) if (re.test(first)) return first;
+  return '';
+}
+
 // تعديل محرر (editorial.json) بيتحط على الصفحة زي أي نص تاني: لازم يكون عن نفس المصدر
 // اللي الصفحة بتذيعه دلوقت، وميكونش اتكتب قبل ما الصفحة تتحرك لمصدر تاني.
 // من غير الفحص ده، تعديل صح وقت كتابته بيتنشر على مصدر مختلف ويبقى غلط.
@@ -800,10 +821,11 @@ function editorialHoldReason(it, text, rec) {
 }
 
 // عدادات الفحوصات + أمثلة محفوظة للتقرير
-const checks = { badLink: 0, otherOutletCited: 0, otherOutletBare: 0, offTopic: 0, thin: 0, staleEdit: 0 };
+const checks = { badLink: 0, otherOutletCited: 0, otherOutletBare: 0, offTopic: 0, thin: 0, staleEdit: 0, searchOpening: 0 };
 const checkSamples = [];
 const badLinkSamples = []; // عينات badLink لوحدها، عشان الـ60 عينة العامة بتتملى بالعدادات التانية
 const thinSamples = []; // وعينات بوابة الرقة كمان، عشان نعرف السبب لكل واحدة
+const searchSamples = [];
 const staleSamples = []; // تعديلات محرر قديمة اتوقفت: الصفحة اتحركت من تحت صاحبها
 let checksDirty = false;
 let countersLoaded = false;
@@ -843,6 +865,9 @@ async function loadCounters() {
 }
 function logCheck(kind, it, extra) {
   checks[kind] = (checks[kind] || 0) + 1;
+  if (kind === 'searchOpening' && searchSamples.length < 10) {
+    searchSamples.push(Object.assign({ kind, id: (it && it.id) || '', label: String((it && it.source) || ''), title: String((it && it.title) || '').slice(0, 80), at: Date.now() }, extra || {}));
+  }
   if (kind === 'staleEdit' && staleSamples.length < 10) {
     staleSamples.push(Object.assign({ kind, id: (it && it.id) || '', label: String((it && it.source) || ''), title: String((it && it.title) || '').slice(0, 80), at: Date.now() }, extra || {}));
   }
@@ -998,6 +1023,8 @@ async function pump() {
           logCheck(cited ? 'otherOutletCited' : 'otherOutletBare', job.it, { named: other, cited, head: ok.slice(0, 120) });
         }
         if (!topicMatch(ok, job.it)) logCheck('offTopic', job.it, { head: ok.slice(0, 120) });
+        const so = searchOpening(ok);
+        if (so) logCheck('searchOpening', job.it, { head: so });
       }
       if (!ok) { stats.failed++; metrics.bump('engineFail', 'rejected'); if (job.kind === 'trend') rejected.add(job.id); console.warn('[summary] مرفوض ' + job.id); continue; }
       // بوابة الرقة: مش بننشر صفحة كنا هنخفيها بكرة
@@ -1283,6 +1310,8 @@ module.exports = {
     offTopic: checks.offTopic,
     thin: checks.thin,
     staleEdit: checks.staleEdit || 0,
+    searchOpening: checks.searchOpening || 0,
+    searchOpeningSamples: searchSamples.slice(-5),
     samples: checkSamples.length,
     badLinkSamples: badLinkSamples.slice(-5),
     thinSamples: thinSamples.slice(-5),
