@@ -777,10 +777,22 @@ const BASE_OUTLETS = [
   'العين الإخبارية', 'الشرق الأوسط', 'سيدتي', 'مصراوي', 'الوفد', 'عكاظ',
   'بوابة أخبار اليوم', 'القاهرة 24', 'الاتحاد', 'الخليج',
 ];
+// القنوات والمنصات مش مصادر: beIN وSSC وMBC وأون سبورت مش "مصدر تاني" لما النص يذكرهم،
+// لأن الصفحة نفسها بتقول الماتش على beIN. لازم يتشالوا من مجموعة المصادر قبل الفحص.
+const NOT_OUTLET = /^(be ?in|bein|ssc|mbc|on ?sport|al ?kass|alkass|dubai ?sports?|abu ?dhabi ?sports?|shahid|netflix|spotify|youtube|tiktok|instagram|facebook|twitter|^x$|google|wikipedia|steam|twitch)\b/i;
+const NOT_OUTLET_AR = /^(بي ?إن|بي ان|إس ?إس ?سي|ام ?بي ?سي|إم ?بي ?سي|أون ?سبورت|اون ?سبورت|الكأس|قنوات الكاس|دبي الرياضية|أبوظبي الرياضية|ابوظبي الرياضية|شاهد|نتفليكس|يوتيوب|جوجل|ويكيبيديا)/;
+function isRealOutlet(name) {
+  const raw = String(name || '').trim();
+  if (!raw) return false;
+  const n = normName(raw);
+  if (NOT_OUTLET.test(n) || NOT_OUTLET_AR.test(raw)) return false;
+  return true;
+}
+
 function knownOutlets() {
   if (outletRegistry && outletRegistrySize === map.size) return outletRegistry;
-  const set = new Set(BASE_OUTLETS);
-  for (const r of map.values()) if (r && r.s) set.add(String(r.s).trim());
+  const set = new Set(BASE_OUTLETS.filter(isRealOutlet));
+  for (const r of map.values()) if (r && r.s && isRealOutlet(r.s)) set.add(String(r.s).trim());
   outletRegistry = set;
   outletRegistrySize = map.size;
   return set;
@@ -801,7 +813,7 @@ function otherOutletNamed(text, it) {
   const tl = normName(text);
   const anchor = normName((it && it.source) || '');
   const list = new Set([...knownOutlets()]);
-  for (const n of ((it && it.news) || [])) if (n && n.source) list.add(String(n.source).trim());
+  for (const n of ((it && it.news) || [])) if (n && n.source && isRealOutlet(n.source)) list.add(String(n.source).trim());
   for (const name of list) {
     const n = normName(String(name));
     if (!n || n.length < 4) continue;
