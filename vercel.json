@@ -1,36 +1,32 @@
 {
   "rewrites": [
     {
+      "source": "/",
+      "destination": "/api/home"
+    },
+    {
       "source": "/n/:id",
-      "destination": "/api/origin?p=/n/:id"
+      "destination": "/api/page?id=:id"
     },
     {
       "source": "/about",
-      "destination": "/api/origin?p=/about"
+      "destination": "/api/static?p=/about"
     },
     {
       "source": "/privacy",
-      "destination": "/api/origin?p=/privacy"
+      "destination": "/api/static?p=/privacy"
     },
     {
       "source": "/terms",
-      "destination": "/api/origin?p=/terms"
+      "destination": "/api/static?p=/terms"
     },
     {
       "source": "/contact",
-      "destination": "/api/origin?p=/contact"
+      "destination": "/api/static?p=/contact"
     },
     {
       "source": "/sitemap.xml",
-      "destination": "/api/origin?p=/sitemap.xml"
-    },
-    {
-      "source": "/api/feed",
-      "destination": "/api/origin?p=/api/feed"
-    },
-    {
-      "source": "/api/matches",
-      "destination": "/api/origin?p=/api/matches"
+      "destination": "/api/sitemap"
     }
   ],
   "functions": {
