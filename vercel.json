@@ -33,5 +33,6 @@
     "api/tick.js": {
       "maxDuration": 300
     }
-  }
+  },
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . \":(exclude)archive\""
 }
