@@ -905,7 +905,7 @@ function otherOutletNamed(text, it) {
     const n = normName(String(name));
     if (!n || n.length < 4) continue;
     if (n === anchor || n.includes(anchor) || anchor.includes(n)) continue;
-    if (mentionsName(tl, n)) return String(name);
+    if (attributedName(text, n)) return String(name);
   }
   return '';
 }
@@ -1351,6 +1351,71 @@ function groundedTrend(text, it) {
   return false;
 }
 
+/* ---------- نسبة المصدر: نسبة مش مصادفة (٢٢ ديسمبر) ----------
+ * "الفجر والشروق والظهر" دي مواعيد صلاة، والشروق جواها شروق الشمس مش جريدة الشروق.
+ * نفس الحكاية في "الأهرامات" جوه الأهرام، و"البيان الرسمي" جوه البيان.
+ * البوابة القديمة كانت بتدور على الاسم كجزء من أي كلمة، فكانت بتحجب صفحات سليمة.
+ * القاعدة دلوقت: (١) الاسم كلمة كاملة بحدود كلمة، (٢) حواليه صيغة نسبة حقيقية
+ * — حسب/بحسب/وفق/في تقرير/نقلا عن... قبل الاسم، أو فعل نشر/ذكر/أفاد بعده،
+ * أو اسم وسيلة إعلام جنبه (جريدة/موقع/بوابة/وكالة)، أو الاسم بين علامات تنصيص.
+ */
+const WORD_CH = '[\\p{L}\\p{M}\\p{N}]';
+const ATTRIB_BEFORE = [
+  'حسب', 'بحسب', 'حسبما', 'وفق', 'وفقا', 'وفقًا', 'طبقا', 'طبقًا',
+  'نقلا عن', 'نقلًا عن', 'كما نشر', 'كما ذكر', 'كما قالت', 'كما أكد', 'كما أفاد',
+  'في تقرير', 'في تصريح', 'في بيان', 'according to', 'reported by', 'via',
+  'نشر', 'نشرت', 'ذكر', 'ذكرت', 'أفاد', 'أفادت', 'نقل', 'نقلت', 'قال', 'قالت',
+  'أعلن', 'أعلنت', 'كشف', 'كشفت', 'أوضح', 'أوضحت', 'أورد', 'أوردت', 'أشار', 'أشارت',
+  // صيغ مصرية للفعل مع ضمير ملزوق: "وده اللي وضحته اليوم السابع"
+  'وضح', 'وضحت', 'وضحه', 'وضحته', 'وضحتها', 'أكده', 'أكدته', 'ذكره', 'ذكرته', 'نشرته', 'نقلته',
+];
+// أفعال النسبة اللي بتيجي بعد الاسم: "الشروق نشرت" / "واليوم السابع وصفتها"
+// (الضمير الملزوق في الآخر زي "ها" مش بيمنع المطابقة)
+const REPORT_VERBS = 'نشر|نشرت|نشروا|ذكر|ذكرت|ذكروا|أفاد|أفادت|أفادوا|نقل|نقلت|نقلوا|قال|قالت|قالوا|أعلن|أعلنت|أعلنوا|كشف|كشفت|كشفوا|أوضح|أوضحت|أورد|أوردت|أشار|أشارت|رصد|رصدت|أضاف|أضافت|كتب|كتبت|كتبوا|وصف|وصفت|وصفوا|أكد|أكدت|أكدوا|حذر|حذرت|طالب|طالبت|شدد|شددت|لفت|لفتت|نوه|نوهت|تحدث|تحدثت|اعترف|اعترفت|نفى|نفت|ألمح|ألمحت|عرض|عرضت|بث|بثت|سلط|سلطت|تناول|تناولت|أبرز|أبرزت|غرّد|غرد|غرّدت|وضح|وضحت|وضحوا|أكده|أكدته|ذكرته|نشرته|نقلته|كشفته|أعلنته';
+const ATTRIB_VERB_AFTER = new RegExp('^\\s*(?:' + REPORT_VERBS + '|reports?|reported|says|said|writes|wrote|published)(?:ه|ها|هم|هما|هن|ك|كم|نا|وا|ت|ة)?(?![\\p{L}\\p{M}])', 'u');
+const ATTRIB_VERB_ANY = new RegExp('(?<![\\p{L}\\p{M}])(?:' + REPORT_VERBS + '|reported|says|said|published)(?:ه|ها|هم|هما|هن|ك|كم|نا|وا|ت|ة)?(?![\\p{L}\\p{M}])', 'u');
+const MEDIA_NOUN_BEFORE = /(?:جريدة|صحيفة|موقع|بوابة|وكالة|قناة|شبكة|منصة|إذاعة|مجلة)\s+(?:ال)?$/u;
+const QUOTE_CH = /[«»"'”“‘’]/;
+
+// حروف الجر والعطف بتلزق في الكلمة العربية: "والمصري اليوم" / "فالشروق".
+// فبنسمح بحرف واحد قبل الاسم، والحد الحقيقي بيبقى صيغة النسبة اللي حواليه.
+function nameRegex(name) {
+  const esc = String(name || '').trim()
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\s+/g, '\\s+');
+  if (!esc) return null;
+  return new RegExp('(?<!' + WORD_CH + ')[وفبكل]?(' + esc + ')(?!' + WORD_CH + ')', 'giu');
+}
+
+// الاسم ده متذكر في النص كنسبة لمصدر، مش كلمة عابرة
+function attributedName(text, name) {
+  const t = String(text || '');
+  const re = nameRegex(name);
+  if (!re) return false;
+  let m;
+  while ((m = re.exec(t)) !== null) {
+    const end = m.index + m[0].length;
+    const start = end - (m[1] ? m[1].length : m[0].length);
+    const before = t.slice(Math.max(0, start - 48), start);
+    const after = t.slice(end, end + 40);
+    const beforeTrim = before.replace(/\s+$/, '');
+    const afterTrim = after.replace(/^\s+/, '');
+    if (QUOTE_CH.test(beforeTrim.slice(-1)) && QUOTE_CH.test(afterTrim.slice(0, 1))) return true;
+    if (MEDIA_NOUN_BEFORE.test(before)) return true;
+    if (ATTRIB_VERB_AFTER.test(after)) return true;
+    // الفعل ممكن ييجي بعد اسم تاني في نفس الجملة: "واليوم السابع وMasrawy نقلوا".
+    // لكن لو اللي بينهم كلمة عربية طويلة يبقى الاسم جزء من تركيب مش نسبة
+    // ("متلازمة الشرق الأوسط التنفسية" / "الشرق الأوسط وإفريقيا أكدت").
+    const verbAhead = ATTRIB_VERB_ANY.exec(after.slice(0, 16));
+    if (verbAhead && !/[\u0600-\u06FF]{3,}/.test(after.slice(0, verbAhead.index))) return true;
+    for (const ph of ATTRIB_BEFORE) {
+      const pr = new RegExp(ph.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^\\n]{0,20}$', 'iu');
+      if (pr.test(before)) return true;
+    }
+  }
+  return false;
+}
+
 // ذكر اسم مصدر في النص (لاتيني بكلمة كاملة، عربي بالاحتواء)
 function mentionsName(tl, n) {
   if (!n) return false;
@@ -1362,14 +1427,14 @@ function mentionsName(tl, n) {
 }
 
 // أي مصدر تاني من مصادر نفس الصف اتذكر في النص = نسبة الخبر لمصدر غير المقال المرجعي
-function otherSourceMentioned(tl, it, anchorSource) {
+function otherSourceMentioned(text, it, anchorSource) {
   const anchor = normName(anchorSource);
   const list = [...new Set(((it && it.news) || []).filter((n) => n && n.source).map((n) => String(n.source).trim()))];
   for (const name of list) {
     const n = normName(name);
     if (!n || n.length < 4) continue;
     if (n === anchor || n.includes(anchor) || anchor.includes(n)) continue;
-    if (mentionsName(tl, n)) return name;
+    if (attributedName(text, n)) return name;
   }
   return '';
 }
@@ -1382,7 +1447,7 @@ function groundedTrendStrict(text, it) {
   const tl = normName(t);
   const src = String((it && it.source) || a.source || '').trim();
   // قاعدة أحمد: ممنوع نسبة الخبر لمصدر تاني، حتى لو النص فيه كلمة من عنوان المقال المرجعي
-  if (otherSourceMentioned(tl, it, src)) return false;
+  if (otherSourceMentioned(t, it, src)) return false;
   if (src) {
     const short = src.replace(/^www\./, '').split(/[.\/]/)[0];
     if ([src, short, short.replace(/\s+/g, '')].some((c) => c && c.length >= 3 && tl.includes(normName(c)))) return true;

@@ -9,6 +9,10 @@ const CODE_TOKEN = process.env.CODE_TOKEN || process.env.STATE_TOKEN || '';
 const CODE_BRANCH = process.env.CODE_BRANCH || 'main';
 const DRY = String(process.env.CODE_PUBLISH_DRY || '') === '1';
 const RAW = 'https://raw.githubusercontent.com/' + CODE_REPO + '/' + CODE_BRANCH + '/archive';
+// صفحات التعديل المحرر بتعيش في editorial.json، مش في ملف اليوم.
+let EDITORIAL = {};
+try { EDITORIAL = require('./editorial.json'); } catch (e) { EDITORIAL = {}; }
+let lastEditorialSha = null;
 
 function dayKey(ts) { return new Date(ts || Date.now()).toISOString().slice(0, 10); }
 function blobSha(text) {
@@ -86,6 +90,22 @@ async function publish(data, opts) {
     const want = f && f.sha;
     if (want && want !== existing.get('archive/' + n + '.json')) { extra.add(n); shaChanged.push(n); }
   }
+  // تريجر تالت: editorial.json نفسه (٢٢ ديسمبر).
+  // التصحيح بيتطبق في ذاكرة المحرك لما بيكتب ملف اليوم، ومش مضمون إن الملف ده
+  // يتكتب في نفس الدورة — فبصمة اليوم ممكن تفضل زي ما هي والصفحة تفضل بنصها القديم.
+  // فبنقارن بصمة editorial.json في ريبو الكود كل دورة، وأول ما تتغير
+  // بنعيد نشر كل يوم فيه صفحة معدّلة.
+  const edSha = existing.get('editorial.json');
+  let edDays = [];
+  if (edSha && edSha !== lastEditorialSha) {
+    for (const id of Object.keys(EDITORIAL || {})) {
+      const d = String(prevIndex[id] || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d !== day) extra.add(d);
+    }
+    edDays = [...extra];
+    lastEditorialSha = edSha;
+    if (edDays.length) console.log('[publish] editorial sha changed: republishing ' + edDays.length + ' day(s)');
+  }
   const publishedDays = [];
   for (const d of extra) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d)) || d === day) continue;
@@ -100,7 +120,7 @@ async function publish(data, opts) {
   if (data) files['archive/feed.json'] = JSON.stringify(data);
 
   const changed = Object.keys(files).filter((p) => existing.get(p) !== blobSha(files[p]));
-  if (!changed.length) return { skipped: 'no change', head: head.sha };
+  if (!changed.length) return { skipped: 'no change', editorialDays: edDays.length, head: head.sha };
   if (DRY) return { dry: true, wouldChange: changed, head: head.sha };
 
   const entries = [];
@@ -123,7 +143,7 @@ async function publish(data, opts) {
     method: 'PATCH',
     body: JSON.stringify({ sha: commit.sha }),
   });
-  return { commit: commit.sha, changed, days: publishedDays.length, daysChanged: changed.filter((x) => /^archive\/\d{4}-\d{2}-\d{2}\.json$/.test(x)).length, shaChanged: shaChanged.length, shaDays: shaChanged.slice(0, 5) };
+  return { commit: commit.sha, changed, editorialDays: edDays.length, days: publishedDays.length, daysChanged: changed.filter((x) => /^archive\/\d{4}-\d{2}-\d{2}\.json$/.test(x)).length, shaChanged: shaChanged.length, shaDays: shaChanged.slice(0, 5) };
 }
 
 module.exports = { publish, publicConfig };
