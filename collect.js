@@ -555,27 +555,30 @@ async function collect() {
   const xList = await timed('ترند إكس مصر', xTrendsEgypt, []);
   const xTop = xList.slice(0, 10);
   const xCtx = await Promise.all(xTop.map((t) => trendContext(t.name)));
+  // ترند السوشيال: الهاشتاج هو المُحرّض، والمصدر لازم يكون مقال عربي حقيقي عنه.
+  // من غير مقال عربي مفيش كارت خالص: مفيش سطر جاهز ولا صفحة بمصدر إكس.
   const social = xTop.map((t, i) => {
-    const news = xCtx[i] || [];
+    const news = (xCtx[i] || []).filter((n) => /[\u0600-\u06FF]/.test(String((n && n.title) || '')));
+    if (!news.length) return null;
     const q = t.name.replace(/^#/, '');
-    const label = t.tweetsLabel ? t.tweetsLabel + ' تغريدة' : '';
+    const fields = trendAnchorFields(news, t.name);
     return {
       rank: t.rank,
       title: t.name,
-      url: 'https://x.com/search?q=' + encodeURIComponent(q) + '&src=trend_click&f=live',
-      source: 'إكس (تويتر)',
+      url: fields.url,
+      source: fields.source,
+      anchor: fields.anchor,
+      xUrl: 'https://x.com/search?q=' + encodeURIComponent(q) + '&src=trend_click&f=live',
       publishedAt: Date.now(),
       image: '',
-      news,
+      news: news.slice(0, 3),
       tweets: t.tweets,
       tweetsLabel: t.tweetsLabel,
       summary: news.map((n) => n.title).join(' · '),
       body: news.map((n) => n.title + ' — ' + n.source).join('. '),
-      skipSummary: news.length === 0,
-      template: 'ترند إكس في مصر النهاردة: ' + t.name + (label ? ' (' + label + ')' : '') +
-        '. الكلمة دي من أكتر اللي الناس بتتكلم عنها على إكس دلوقت، والتغريدات نفسها موجودة على اللينك اللي تحت.',
+      skipSummary: false,
     };
-  });
+  }).filter(Boolean);
 
   // فيسبوك: بوستات صفحتنا مرتبة بالتفاعل الحقيقي من الـ API
   const fbRaw = await timed('فيسبوك (صفحتنا)', fbTopPosts, []);

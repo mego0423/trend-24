@@ -675,6 +675,12 @@ function outletInText(text, it) {
 
 // مصدر إكس أو عنوان بهاشتاج: مفيش صفحة أبدًا، مهما كتب المحرك
 function isXItem(it) {
+  // مصدر إكس أو عنوان هاشتاج ممنوع... إلا لو العنصر معاه مقال عربي حقيقي بيتكلم عنه.
+  // ساعتها الهاشتاج بيبقى المُحرّض والمقال هو المصدر، وده الطريق الوحيد المسموح.
+  const anchorTitle = String((it && it.anchor && it.anchor.title) || '');
+  const anchorUrl = String((it && it.anchor && it.anchor.url) || '');
+  const realArabic = !!(anchorUrl && /[\u0600-\u06FF]/.test(anchorTitle));
+  if (realArabic) return false;
   const src = String((it && it.source) || '');
   if (/إكس|تويتر|(^|\W)(x|twitter)(\W|$)/i.test(src)) return true;
   const title = String((it && it.title) || '').trim();
