@@ -526,7 +526,11 @@ let saveTimer = null;
 function dayKey(ts) { return new Date(ts || Date.now()).toISOString().slice(0, 10); }
 
 function pushEditorialSkip(id, why) {
-  editorialSkips.push({ id: String(id || ''), why: String(why || ''), at: Date.now() });
+  const w = why && why.why ? String(why.why) : String(why || '');
+  const named = why && why.named ? String(why.named) : '';
+  const key = String(id || '') + '|' + w + '|' + named;
+  if (editorialSkips.some((x) => x.key === key)) return;
+  editorialSkips.push({ id: String(id || ''), why: w, named: named || undefined, key, at: Date.now() });
   while (editorialSkips.length > 60) editorialSkips.shift();
 }
 
@@ -1400,7 +1404,7 @@ module.exports = {
   __isRealArticleUrl: isRealArticleUrl,
   __thinReason: thinReason,
   applyEditorial,
-  editorialSkips: () => editorialSkips.slice(-40),
+  editorialSkips: () => editorialSkips.slice(-40).map((x) => ({ id: x.id, why: x.why, named: x.named, at: x.at })),
   editorialApplied: () => editorialApplied.slice(-20),
   __isXItem: isXItem,
   __topicMatch: topicMatch,
