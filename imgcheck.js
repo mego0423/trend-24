@@ -20,7 +20,10 @@ function limits() {
 }
 const MAX_BYTES = 8 * 1024 * 1024;
 const OK_TTL = 6 * 60 * 60 * 1000; // صورة عدت: مش بنعيد فحصها غير بعد ٦ ساعات
-const BAD_TTL = 30 * 60 * 1000; // صورة رسبت: بنعيد المحاولة بعد نص ساعة
+const BAD_TTL = 30 * 60 * 1000; // صورة رسبت رسوب حقيقي (مش صورة/صغيرة/شعار): بعد نص ساعة
+// فشل مؤقت (429/403/408/5xx/تايم أوت/شبكة) مش حقيقة عن الصورة، هو حقيقة عن اللحظة:
+// بنخزنه دقيقتين بس وبعدها بنعيد، وعمره ما بيتحسب رسوب نهائي.
+const TRANSIENT_TTL = 2 * 60 * 1000;
 
 const cache = new Map(); // url -> { at, ok, reason, w, h, bytes }
 const stats = { checked: 0, ok: 0, bad: 0, heldNoSummary: 0, heldNoImage: 0, lastAt: 0, reasons: {} };
@@ -85,7 +88,7 @@ async function verify(url) {
   if (GOOGLE_THUMB.test(u)) return { ok: false, reason: 'google-thumb' };
   const ck = level + '|' + u;
   const hit = cache.get(ck);
-  if (hit && Date.now() - hit.at < (hit.ok || hit.soft ? OK_TTL : BAD_TTL)) return hit;
+  if (hit && Date.now() - hit.at < (hit.ok || hit.soft ? OK_TTL : hit.transient ? TRANSIENT_TTL : BAD_TTL)) return hit;
 
   let out = { at: Date.now(), ok: false, reason: 'fetch-failed' };
   try {
@@ -123,6 +126,7 @@ async function verify(url) {
   } catch (e) {
     out = { at: Date.now(), ok: false, reason: 'error:' + String((e && e.message) || e).slice(0, 40) };
   }
+  if (!out.ok) out.transient = /http-(429|403|408|5\d\d)|timeout|error:/i.test(String(out.reason || ''));
   cache.set(ck, out);
   return out;
 }

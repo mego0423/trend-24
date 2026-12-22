@@ -149,7 +149,7 @@ let wikiBlockedUntil = 0;
 async function wikiThumb(q) {
   const key = 'wiki:' + q;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < TTL) return hit.img;
+  if (hit && Date.now() - hit.at < (hit.img ? TTL : NEG_TTL)) return hit.img;
   let img = '';
   if (Date.now() > wikiBlockedUntil) {
     try {
@@ -178,7 +178,7 @@ async function wikiThumb(q) {
 async function ytThumb(q) {
   const key = 'yt:' + q;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < TTL) return hit.img;
+  if (hit && Date.now() - hit.at < (hit.img ? TTL : NEG_TTL)) return hit.img;
   let img = '';
   try {
     const res = await fetch('https://www.youtube.com/results?search_query=' + encodeURIComponent(q) + '&sp=EgIQAQ%253D%253D', {
