@@ -418,9 +418,12 @@ async function trendContext(name) {
   const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent('"' + q + '"') + '&hl=ar&gl=EG&ceid=EG:ar';
   try {
     const xml = await cached('trendnews:' + q, 45 * 60 * 1000, () => fetchText(url, { timeout: 8000 }));
-    const words = q.split(/\s+/).filter((w) => w.length > 2);
+    // تطبيع بسيط للحروف اللي بتتكتب بأكتر من شكل (ة/ه، أ/ا/إ، ى/ي) عشان الهاشتاج
+    // يلاقي المقال اللي بيتكلم عنه بنفس الكلمة، مش شرط بنفس الرسمة بالظبط
+    const normAr = (t) => String(t || '').replace(/[ةه]/g, 'ه').replace(/[أإآا]/g, 'ا').replace(/[ىي]/g, 'ي').replace(/[\u064B-\u065F\u0670]/g, '');
+    const words = q.split(/\s+/).filter((w) => w.length > 2).map(normAr);
     return parseFeed(xml)
-      .filter((n) => words.length && words.some((w) => n.title.includes(w)))
+      .filter((n) => words.length && words.some((w) => normAr(n.title).includes(w)))
       .slice(0, 3)
       .map((n) => ({ title: n.title, url: n.link, source: n.source || 'خبر' }));
   } catch (e) {

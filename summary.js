@@ -892,7 +892,7 @@ function logCheck(kind, it, extra) {
   if (kind === 'searchOpening' && searchSamples.length < 10) {
     searchSamples.push(Object.assign({ kind, id: (it && it.id) || '', label: String((it && it.source) || ''), title: String((it && it.title) || '').slice(0, 80), at: Date.now() }, extra || {}));
   }
-  if (kind === 'staleEdit' && staleSamples.length < 10) {
+  if (kind === 'staleEdit' && staleSamples.length < 200) {
     staleSamples.push(Object.assign({ kind, id: (it && it.id) || '', label: String((it && it.source) || ''), title: String((it && it.title) || '').slice(0, 80), at: Date.now() }, extra || {}));
   }
   if (kind === 'thin' && thinSamples.length < 15) {
@@ -1344,7 +1344,7 @@ module.exports = {
     samples: checkSamples.length,
     badLinkSamples: badLinkSamples.slice(-5),
     thinSamples: thinSamples.slice(-5),
-    staleEditSamples: staleSamples.slice(-5),
+    staleEditSamples: staleSamples.slice(-200),
   }),
   __materialOk: materialOk,
   __otherSourceMentioned: otherSourceMentioned,
@@ -1352,6 +1352,6 @@ module.exports = {
   pinnedSourceUrl: (id) => { const r = map.get(id); return (r && r.u) || ''; },
   perCycle: () => cycleCap(),
   groqBudget,
-  __editorialHoldReason: editorialHoldReason, PROMPT_VERSION, itemId, decorate, staleEdits: () => staleSamples.slice(0, 10), decorateTrends, get, recent, recentIds, visible, record, fallback, absDateAr, valid, loadArchive, stats, runEngine: engine,
+  __editorialHoldReason: editorialHoldReason, PROMPT_VERSION, itemId, decorate, staleEdits: () => staleSamples.slice(0, 200), decorateTrends, get, recent, recentIds, visible, record, fallback, absDateAr, valid, loadArchive, stats, runEngine: engine,
   engineName: () => (usingGemini() ? 'gemini' : 'pollinations'),
 };
