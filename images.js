@@ -205,13 +205,17 @@ async function fill(items, opts) {
   const list = (items || []).filter((it) => it && !it.image);
   if (!list.length) return 0;
   const limit = Math.max(1, (opts && opts.limit) || 40);
-  const conc = Math.max(1, (opts && opts.concurrency) || 6);
+  const conc = Math.max(1, (opts && opts.concurrency) || 3);
+  // الصحف المصرية والخليجية بتحسب الطلبات المتلزقة وترد 429/403.
+  // بنباعد بين الطلبات شوية عشوائي: أبطأ، بس الصورة بتوصل بدل ما تترفض.
+  const space = opts && opts.space != null ? Math.max(0, Number(opts.space) || 0) : 350;
   const work = list.slice(0, limit);
   let found = 0;
   let i = 0;
   async function worker() {
     while (i < work.length) {
       const it = work[i++];
+      if (space) await new Promise((r) => setTimeout(r, space + Math.floor(Math.random() * space)));
       const urls = []
         .concat(it.url && !/^https?:\/\/(x|twitter)\.com/.test(it.url) ? [it.url] : [])
         .concat((it.news || []).map((n) => n && n.url).filter(Boolean).slice(0, 2));

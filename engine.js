@@ -48,7 +48,7 @@ async function gateFill(data, need, budgetMs) {
     while (batch.length && Date.now() - t0 < BATCH_MS) {
       const take = batch.slice(0, 60);
       batch = batch.slice(60);
-      got += await images.fill(take, { limit: 60, concurrency: 6 });
+      got += await images.fill(take, { limit: 60, concurrency: 3, space: 400 });
       for (const it of take) {
         if (!it.image) continue;
         const v = await imgcheck.verify(it.image);
