@@ -1366,6 +1366,12 @@ function decorateTrends(data) {
       const rec = map.get(it.id);
       if (rec && rec.s) it.source = rec.s; // المصدر المثبّت من أول مرة
       if (rec && rec.u) it.sourceUrl = rec.u; // ولينك المصدر المثبّت معاه
+      // اللابل واللينك لازم يكونوا من نفس المقال: لو المصدر متثبت واللينك الحالي
+      // رايح لموقع تاني، بنمشي بلينك المصدر المتثبت بدل ما نعرض اسم موقع على لينك غيره
+      if (rec && rec.s && rec.u && /^https?:\/\//.test(rec.u) && !/google\.com/i.test(rec.u) && rec.u !== it.url) {
+        it.url = rec.u;
+        if (it.anchor && it.anchor.url && it.anchor.url !== rec.u) it.anchor = { title: it.anchor.title, url: rec.u, source: rec.s };
+      }
       const ov = EDITORIAL[it.id];
       if (ov && String(ov).trim()) {
         record({ id: it.id, title: it.title, url: it.url, source: it.source, image: it.image || '', publishedAt: it.publishedAt }, ov, 'trend');
