@@ -3,21 +3,8 @@
 process.env.DATA_DIR = process.env.DATA_DIR || '/tmp/data';
 
 const { renderArticle, renderArticleMissing } = require('../render');
-const { siteConfig } = require('./_shared');
-const { isExplicit } = require('../filter');
+const { siteConfig, visibleRec: visible } = require('./_shared');
 
-// نفس قواعد الظهور اللي السيرفر القديم كان بيطبقها
-function visible(rec, cfg, id) {
-  if (!rec) return false;
-  if (rec.alt) return false;
-  if ((cfg.hiddenPages || []).includes(id)) return false;
-  const kind = rec.sec === 'games' ? 'gamenews' : rec.sec === 'worldnews' ? 'worldnews' : rec.sec === 'social' ? 'social' : rec.sec === 'facebook' ? 'facebook' : 'news';
-  if ((cfg.hiddenItems || []).includes(kind + '|' + String(rec.t || '').trim())) return false;
-  if ((cfg.blockedSources || []).includes(rec.s)) return false;
-  if (isExplicit(rec.t, cfg.blockedWords || [])) return false;
-  if (isExplicit(rec.x, cfg.blockedWords || [])) return false;
-  return true;
-}
 
 const RAW = String(process.env.ARCHIVE_BASE || 'https://raw.githubusercontent.com/mego0423/trend-24/main/archive').replace(/\/+$/, '');
 let idxCache = { at: 0, map: null };

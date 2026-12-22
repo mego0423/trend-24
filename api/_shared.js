@@ -32,6 +32,19 @@ async function siteConfig() {
   });
 }
 
+function visibleRec(rec, cfg, id) {
+  if (!rec) return false;
+  if (rec.alt) return false;
+  if (((cfg && cfg.hiddenPages) || []).includes(id)) return false;
+  const kind = rec.sec === 'games' ? 'gamenews' : rec.sec === 'worldnews' ? 'worldnews' : rec.sec === 'social' ? 'social' : rec.sec === 'facebook' ? 'facebook' : 'news';
+  if (((cfg && cfg.hiddenItems) || []).includes(kind + '|' + String(rec.t || '').trim())) return false;
+  if (((cfg && cfg.blockedSources) || []).includes(rec.s)) return false;
+  const { isExplicit } = require('../filter');
+  if (isExplicit(rec.t, (cfg && cfg.blockedWords) || [])) return false;
+  if (isExplicit(rec.x, (cfg && cfg.blockedWords) || [])) return false;
+  return true;
+}
+
 function send(res, code, body, type, cache) {
   res.statusCode = code;
   res.setHeader('content-type', type || 'text/html; charset=utf-8');
@@ -39,4 +52,4 @@ function send(res, code, body, type, cache) {
   res.end(body);
 }
 
-module.exports = { RAW, SITE, getJson, siteConfig, send };
+module.exports = { RAW, SITE, getJson, siteConfig, send, visibleRec };
