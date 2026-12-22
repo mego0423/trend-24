@@ -6,6 +6,7 @@ const summary = require('./summary');
 const store = require('./store');
 const imgcheck = require('./imgcheck');
 const metrics = require('./metrics');
+const publisher = require('./publisher');
 const images = require('./images');
 
 // كاش فحص الصور: بنقراه من ريبو الحالة قبل أول دورة، فالصفحة تبقى جاهزة بسرعة بعد أي restart
@@ -133,6 +134,12 @@ async function runCycle(state, opts) {
         })
         .catch(() => {});
       if (opts && opts.awaitFillMs) await fill;
+    }
+    // نشر الأرشيف والفيد لريبو الكود عشان Vercel يقراهم (مش بيوقف الدورة لو فشل)
+    if (!(opts && opts.noPublish)) {
+      publisher.publish(state.data)
+        .then((r) => { if (r && (r.commit || r.skipped)) console.log('[publish] ' + JSON.stringify(r)); })
+        .catch((e) => console.warn('[publish] ' + String((e && e.message) || e)));
     }
     const bad = data.health.filter((h) => !h.ok).map((h) => h.name);
     console.log('[refresh] ok in ' + (Date.now() - t0) + 'ms | egypt=' + data.egypt.length +

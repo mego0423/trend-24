@@ -1,0 +1,104 @@
+'use strict';
+// بينشر الأرشيف والفيد وإعدادات الموقع من ريبو البيانات إلى ريبو الكود،
+// عشان Vercel يقراهم من غير توكن. بيحسب بصمة كل ملف ومش بيعمل كوميت لو مفيش تغيير.
+const crypto = require('crypto');
+const store = require('./store');
+
+const CODE_REPO = process.env.CODE_REPO || 'mego0423/trend-24';
+const CODE_TOKEN = process.env.CODE_TOKEN || process.env.STATE_TOKEN || '';
+const CODE_BRANCH = process.env.CODE_BRANCH || 'main';
+const DRY = String(process.env.CODE_PUBLISH_DRY || '') === '1';
+const RAW = 'https://raw.githubusercontent.com/' + CODE_REPO + '/' + CODE_BRANCH + '/archive';
+
+function dayKey(ts) { return new Date(ts || Date.now()).toISOString().slice(0, 10); }
+function blobSha(text) {
+  const b = Buffer.from(text, 'utf8');
+  return crypto.createHash('sha1').update('blob ' + b.length + '\0').update(b).digest('hex');
+}
+
+async function api(path, opts) {
+  const r = await fetch('https://api.github.com' + path, Object.assign({
+    headers: {
+      authorization: 'Bearer ' + CODE_TOKEN,
+      accept: 'application/vnd.github+json',
+      'user-agent': 'trend-24-publisher',
+      'content-type': 'application/json',
+    },
+  }, opts || {}));
+  if (!r.ok) throw new Error('github ' + r.status + ' ' + path + ' ' + (await r.text()).slice(0, 120));
+  return r.json();
+}
+
+async function rawJson(name) {
+  try {
+    const r = await fetch(RAW + '/' + name + '?t=' + Date.now(), { headers: { 'user-agent': 'trend-24-publisher' } });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) { return null; }
+}
+
+function publicConfig() {
+  const cfg = store.load() || {};
+  return {
+    design: cfg.design || {},
+    sections: cfg.sections || {},
+    hiddenPages: cfg.hiddenPages || [],
+    hiddenItems: cfg.hiddenItems || [],
+  };
+}
+
+// data = نتيجة الدورة، أو null لو عايزين ننشر الأرشيف بس
+async function publish(data) {
+  if (!CODE_TOKEN) return { skipped: 'no token' };
+  const day = dayKey();
+  const todayFile = await store.ghGetFile('articles/' + day + '.json');
+  if (!todayFile || !todayFile.text) return { skipped: 'no archive for ' + day };
+  const today = todayFile.text;
+  const ids = Object.keys(JSON.parse(today));
+
+  const prevIndex = (await rawJson('index.json')) || {};
+  const index = Object.assign({}, prevIndex);
+  for (const id of ids) index[id] = day;
+
+  const files = {};
+  files['archive/' + day + '.json'] = today;
+  files['archive/index.json'] = JSON.stringify(index);
+  files['archive/site.json'] = JSON.stringify(publicConfig());
+  if (data) files['archive/feed.json'] = JSON.stringify(data);
+
+  const head = await api('/repos/' + CODE_REPO + '/commits/' + CODE_BRANCH);
+  const tree = await api('/repos/' + CODE_REPO + '/git/trees/' + head.commit.tree.sha + '?recursive=1');
+  const existing = new Map((tree.tree || []).map((x) => [x.path, x.sha]));
+
+  const changed = Object.keys(files).filter((p) => existing.get(p) !== blobSha(files[p]));
+  if (!changed.length) return { skipped: 'no change', head: head.sha };
+  if (DRY) return { dry: true, wouldChange: changed, head: head.sha };
+
+  const entries = [];
+  for (const p of changed) {
+    const blob = await api('/repos/' + CODE_REPO + '/git/blobs', {
+      method: 'POST',
+      body: JSON.stringify({ content: Buffer.from(files[p], 'utf8').toString('base64'), encoding: 'base64' }),
+    });
+    entries.push({ path: p, mode: '100644', type: 'blob', sha: blob.sha });
+  }
+  const newTree = await api('/repos/' + CODE_REPO + '/git/trees', {
+    method: 'POST',
+    body: JSON.stringify({ base_tree: head.commit.tree.sha, tree: entries }),
+  });
+  const commit = await api('/repos/' + CODE_REPO + '/git/commits', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'archive ' + day + ' ' + new Date().toISOString().slice(11, 19) + 'Z', tree: newTree.sha, parents: [head.sha] }),
+  });
+  await api('/repos/' + CODE_REPO + '/git/refs/heads/' + CODE_BRANCH, {
+    method: 'PATCH',
+    body: JSON.stringify({ sha: commit.sha }),
+  });
+  return { commit: commit.sha, changed };
+}
+
+module.exports = { publish, publicConfig };
+
+if (require.main === module) {
+  publish(null).then((r) => console.log(JSON.stringify(r))).catch((e) => { console.error('publish failed: ' + e.message); process.exit(1); });
+}
