@@ -2,8 +2,8 @@
 // صفحة المقال: بتقرأ الأرشيف من ريبو الكود العام على HTTPS، من غير أي توكن
 process.env.DATA_DIR = process.env.DATA_DIR || '/tmp/data';
 
-const store = require('../store');
 const { renderArticle, renderArticleMissing } = require('../render');
+const { siteConfig, send: reply } = require('./_shared');
 
 const RAW = String(process.env.ARCHIVE_BASE || 'https://raw.githubusercontent.com/mego0423/trend-24/main/archive').replace(/\/+$/, '');
 let idxCache = { at: 0, map: null };
@@ -24,7 +24,7 @@ async function index() {
 module.exports = async function handler(req, res) {
   let id = '';
   try { id = new URL(req.url, 'http://localhost').searchParams.get('id') || ''; } catch (e) {}
-  const cfg = store.load();
+  const cfg = await siteConfig();
   const send = (code, body, cache) => {
     res.statusCode = code;
     res.setHeader('content-type', 'text/html; charset=utf-8');
