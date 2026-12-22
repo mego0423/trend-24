@@ -228,4 +228,13 @@ function validSession(token) {
 
 function csrf() { return sign('csrf').slice(0, 32); }
 
-module.exports = { load, save, ensurePassword, verify, setPassword, makeSession, validSession, csrf, hydrate, durable, DIR, FILE, ghList, ghGetFile, ghPutFile };
+// رفع فوري ومتزامن: السيرفر بيستخدم schedulePush (مؤقت)، لكن دالة Vercel بتخلص
+// والرد بيرجع فالمؤقت بيتقتل. اللوحة على Vercel لازم تستنى الرفع قبل ما ترد.
+async function flushNow() {
+  if (!ghReady() || !hydrated) return false;
+  clearTimeout(pushTimer);
+  await ghPut(JSON.stringify(cfg, null, 2));
+  return true;
+}
+
+module.exports = { load, save, ensurePassword, verify, setPassword, makeSession, validSession, csrf, hydrate, durable, DIR, FILE, ghList, ghGetFile, ghPutFile, flushNow };

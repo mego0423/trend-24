@@ -27,11 +27,22 @@
     {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
+    },
+    {
+      "source": "/admin",
+      "destination": "/api/admin"
+    },
+    {
+      "source": "/admin/:p",
+      "destination": "/api/admin?p=:p"
     }
   ],
   "functions": {
     "api/tick.js": {
       "maxDuration": 300
+    },
+    "api/admin.js": {
+      "maxDuration": 30
     }
   },
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . \":(exclude)archive\""
