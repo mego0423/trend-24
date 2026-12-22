@@ -34,6 +34,8 @@ module.exports = async function handler(req, res) {
   if (!/^[a-z0-9]{5,10}$/.test(id)) return send(404, renderArticleMissing(cfg), 'no-store');
   const map = await index();
   const day = map[id];
+  const hidden = (cfg.hiddenPages || []).includes(id) || (cfg.hiddenItems || []).includes(id);
+  if (hidden) return send(404, renderArticleMissing(cfg), 'public, s-maxage=60');
   if (!day) return send(404, renderArticleMissing(cfg), 'public, s-maxage=60');
   const recs = await getJson(RAW + '/' + day + '.json');
   const rec = recs && recs[id];
