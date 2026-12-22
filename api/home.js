@@ -5,7 +5,7 @@ const { renderPage } = require('../render');
 const { getJson, siteConfig, send } = require('./_shared');
 
 module.exports = async function handler(req, res) {
-  const data = await getJson('feed.json', 60000);
+  const data = await getJson('feed.json', 30000, true);
   if (!data) return send(res, 503, '<!doctype html><meta charset="utf-8"><title>Trend 24</title><p>جارٍ التحديث…</p>', 'text/html; charset=utf-8', 'no-store');
   const cfg = await siteConfig();
   try {

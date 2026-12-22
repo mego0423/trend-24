@@ -9,15 +9,16 @@ const { siteConfig, visibleRec: visible } = require('./_shared');
 const RAW = String(process.env.ARCHIVE_BASE || 'https://raw.githubusercontent.com/mego0423/trend-24/main/archive').replace(/\/+$/, '');
 let idxCache = { at: 0, map: null };
 
-async function getJson(url) {
-  const r = await fetch(url, { headers: { 'user-agent': 'trend-24' } });
+async function getJson(url, bust) {
+  const u = bust ? url + (url.includes('?') ? '&' : '?') + 'v=' + Math.floor(Date.now() / 30000) : url;
+  const r = await fetch(u, { headers: { 'user-agent': 'trend-24' } });
   if (!r.ok) return null;
   return r.json();
 }
 
 async function index() {
-  if (idxCache.map && Date.now() - idxCache.at < 120000) return idxCache.map;
-  const m = await getJson(RAW + '/index.json');
+  if (idxCache.map && Date.now() - idxCache.at < 60000) return idxCache.map;
+  const m = await getJson(RAW + '/index.json', true);
   if (m) idxCache = { at: Date.now(), map: m };
   return m || idxCache.map || {};
 }

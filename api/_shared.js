@@ -4,11 +4,12 @@ const RAW = String(process.env.ARCHIVE_BASE || 'https://raw.githubusercontent.co
 const SITE = String(process.env.SITE_URL || 'https://trend24news.vercel.app').replace(/\/+$/, '');
 
 const cache = new Map();
-async function getJson(name, ttlMs) {
+async function getJson(name, ttlMs, bust) {
   const hit = cache.get(name);
   if (hit && Date.now() - hit.at < (ttlMs || 120000)) return hit.v;
   try {
-    const r = await fetch(RAW + '/' + name, { headers: { 'user-agent': 'trend-24' } });
+    const q = bust ? '?v=' + Math.floor(Date.now() / 30000) : '';
+    const r = await fetch(RAW + '/' + name + q, { headers: { 'user-agent': 'trend-24' } });
     if (!r.ok) return hit ? hit.v : null;
     const v = await r.json();
     cache.set(name, { at: Date.now(), v });
@@ -22,7 +23,7 @@ async function getJson(name, ttlMs) {
 async function siteConfig() {
   const store = require('../store');
   const base = store.load();
-  const pub = await getJson('site.json', 120000);
+  const pub = await getJson('site.json', 30000, true);
   if (!pub) return base;
   return Object.assign({}, base, {
     design: Object.assign({}, base.design, pub.design || {}),
