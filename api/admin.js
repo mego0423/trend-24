@@ -1,6 +1,10 @@
 'use strict';
 // لوحة التحكم كدالة Vercel: نفس صفحات admin.js ونفس منطق server.js،
 // والفرق إن الحالة بتتقرأ وتتكتب على ريبو البيانات بالتوكن اللي في بيئة المشروع.
+//
+// لازم متغير بيئة واحد: STATE_TOKEN (توكن كتابة على ريبو البيانات)، مربوط على Production
+// في إعدادات مشروع Vercel. اسم الريبو والمسار مكتوبين تحت كقيم افتراضية.
+// من غيره الدالة بتشتغل للقراءة بس ومحدش يقدر يدخل — تفشل مقفولة مش مفتوحة.
 process.env.DATA_DIR = process.env.DATA_DIR || '/tmp/data';
 process.env.STATE_REPO = process.env.STATE_REPO || 'mego0423/trend-24-data';
 process.env.STATE_PATH = process.env.STATE_PATH || 'config.json';
