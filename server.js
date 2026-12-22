@@ -160,7 +160,7 @@ const server = http.createServer(async (req, res) => {
         hasGroq: !!process.env.GROQ_API_KEY,
         groq: summary.groqBudget(),
         heldNoBody: summary.stats.heldNoBody || 0,
-        thin: summary.stats.thin || 0,
+        writerThin: summary.stats.thin || 0,
         lastProvider: summary.lastProvider(),
         gaps: summary.gaps(),
         checks: summary.checks(),

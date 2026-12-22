@@ -1351,7 +1351,7 @@ module.exports = {
     otherOutletCited: checks.otherOutletCited,
     otherOutletBare: checks.otherOutletBare,
     offTopic: checks.offTopic,
-    thin: checks.thin,
+    gateThin: checks.thin,
     staleEdit: checks.staleEdit || 0,
     searchOpening: checks.searchOpening || 0,
     searchOpeningSamples: searchSamples.slice(-5),

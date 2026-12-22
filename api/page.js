@@ -3,7 +3,21 @@
 process.env.DATA_DIR = process.env.DATA_DIR || '/tmp/data';
 
 const { renderArticle, renderArticleMissing } = require('../render');
-const { siteConfig, send: reply } = require('./_shared');
+const { siteConfig } = require('./_shared');
+const { isExplicit } = require('../filter');
+
+// نفس قواعد الظهور اللي السيرفر القديم كان بيطبقها
+function visible(rec, cfg, id) {
+  if (!rec) return false;
+  if (rec.alt) return false;
+  if ((cfg.hiddenPages || []).includes(id)) return false;
+  const kind = rec.sec === 'games' ? 'gamenews' : rec.sec === 'worldnews' ? 'worldnews' : rec.sec === 'social' ? 'social' : rec.sec === 'facebook' ? 'facebook' : 'news';
+  if ((cfg.hiddenItems || []).includes(kind + '|' + String(rec.t || '').trim())) return false;
+  if ((cfg.blockedSources || []).includes(rec.s)) return false;
+  if (isExplicit(rec.t, cfg.blockedWords || [])) return false;
+  if (isExplicit(rec.x, cfg.blockedWords || [])) return false;
+  return true;
+}
 
 const RAW = String(process.env.ARCHIVE_BASE || 'https://raw.githubusercontent.com/mego0423/trend-24/main/archive').replace(/\/+$/, '');
 let idxCache = { at: 0, map: null };
@@ -34,12 +48,11 @@ module.exports = async function handler(req, res) {
   if (!/^[a-z0-9]{5,10}$/.test(id)) return send(404, renderArticleMissing(cfg), 'no-store');
   const map = await index();
   const day = map[id];
-  const hidden = (cfg.hiddenPages || []).includes(id) || (cfg.hiddenItems || []).includes(id);
-  if (hidden) return send(404, renderArticleMissing(cfg), 'public, s-maxage=60');
   if (!day) return send(404, renderArticleMissing(cfg), 'public, s-maxage=60');
   const recs = await getJson(RAW + '/' + day + '.json');
   const rec = recs && recs[id];
   if (!rec || !rec.x) return send(404, renderArticleMissing(cfg), 'public, s-maxage=60');
+  if (!visible(rec, cfg, id)) return send(404, renderArticleMissing(cfg), 'public, s-maxage=60');
   const it = { id, title: rec.t, url: rec.u, source: rec.s, image: rec.i, publishedAt: rec.p, section: rec.sec, art: rec.x };
   return send(200, renderArticle(it, cfg), 'public, s-maxage=120, stale-while-revalidate=600');
 };
