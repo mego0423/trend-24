@@ -1,0 +1,27 @@
+# بروكسي للمصادر: بيخلي الصفحة الثابتة تجيب داتا جديدة من غير سيرفر
+/api/gt/EG  https://trends.google.com/trending/rss?geo=EG  200
+/api/gt/SA  https://trends.google.com/trending/rss?geo=SA  200
+/api/gt/AE  https://trends.google.com/trending/rss?geo=AE  200
+/api/gt/KW  https://trends.google.com/trending/rss?geo=KW  200
+/api/gt/QA  https://trends.google.com/trending/rss?geo=QA  200
+/api/gt/MA  https://trends.google.com/trending/rss?geo=MA  200
+/api/gt/DZ  https://trends.google.com/trending/rss?geo=DZ  200
+/api/gt/TN  https://trends.google.com/trending/rss?geo=TN  200
+/api/gt/JO  https://trends.google.com/trending/rss?geo=JO  200
+/api/gt/LB  https://trends.google.com/trending/rss?geo=LB  200
+/api/gt/IQ  https://trends.google.com/trending/rss?geo=IQ  200
+/api/gt/US  https://trends.google.com/trending/rss?geo=US  200
+/api/gt/GB  https://trends.google.com/trending/rss?geo=GB  200
+/api/news/1  https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9  200
+/api/news/2  https://feeds.bbci.co.uk/arabic/rss.xml  200
+/api/news/3  https://arabic.cnn.com/api/v1/rss/rss.xml  200
+/api/news/4  https://news.google.com/rss?hl=ar&gl=EG&ceid=EG:ar  200
+/api/news/5  https://www.youm7.com/rss/SectionRss?SectionID=65  200
+/api/news/6  https://feeds.bbci.co.uk/news/world/rss.xml  200
+/api/games/1  https://true-gaming.net/home/feed/  200
+/api/games/2  https://vga4a.com/feed/  200
+/api/games/3  https://arabhardware.net/feed/  200
+/api/games/4  https://www.pcgamer.com/rss/  200
+/api/games/5  https://www.eurogamer.net/feed  200
+/api/steam  https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/  200
+/api/app/:id  https://store.steampowered.com/api/appdetails/:id  200
