@@ -2,6 +2,9 @@
 // صور صفوف الترند: من صفحة الخبر نفسه، ولو مفيش صورة خالص بنرسم بديل بلون القسم
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36';
 const TTL = 12 * 60 * 60 * 1000;
+// نتيجة فاضية متخزنة ١٢ ساعة كانت بتقفل الصفحة: أول محاولة بتفشل (429/403/تايم أوت)
+// فالصف يفضل من غير صورة لحد بكرة. الفشل بيتخزن دقايق بس وبعدها بنحاول تاني.
+const NEG_TTL = 8 * 60 * 1000;
 const cache = new Map(); // url -> { at, img }
 const gnews = new Map(); // google-news url -> { at, url }
 const rssCache = new Map(); // trend name -> { at, urls }
@@ -14,7 +17,7 @@ const GOOGLE_THUMB = /(encrypted-tbn\d*\.gstatic\.com)|(\/\/t\d\.gstatic\.com\/)
 async function newsSearch(title, limit) {
   const q = '"' + String(title || '').replace(/^#/, '').replace(/["“”]/g, ' ').trim() + '"';
   const hit = rssCache.get(q);
-  if (hit && Date.now() - hit.at < TTL) return hit.urls;
+  if (hit && Date.now() - hit.at < ((hit.urls && hit.urls.length) ? TTL : NEG_TTL)) return hit.urls;
   let urls = [];
   try {
     const res = await fetch('https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=ar&gl=EG&ceid=EG:ar', {
@@ -48,7 +51,7 @@ async function newsSearch(title, limit) {
 async function resolveGoogleNews(url) {
   if (!/news\.google\.com\/rss\/articles/i.test(url)) return url;
   const hit = gnews.get(url);
-  if (hit && Date.now() - hit.at < TTL) return hit.url;
+  if (hit && Date.now() - hit.at < (hit.url ? TTL : NEG_TTL)) return hit.url;
   let out = '';
   try {
     const page = await fetch(url, {
@@ -94,7 +97,7 @@ async function ogImage(url) {
   // صفحة بحث/كاش جوجل مش مصدر صورة: اللي هترجعه صورة من كاشها
   if (/(^|\.)google\.(com|[a-z]{2,3})\//i.test(String(url)) || GOOGLE_THUMB.test(String(url))) return '';
   const hit = cache.get(url);
-  if (hit && Date.now() - hit.at < TTL) return hit.img;
+  if (hit && Date.now() - hit.at < (hit.img ? TTL : NEG_TTL)) return hit.img;
   let img = '';
   try {
     const res = await fetch(url, {

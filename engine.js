@@ -59,7 +59,10 @@ async function gateFill(data, need, budgetMs) {
         if (it.imgOk) { metrics.bump('imgOk'); }
         else {
           it.imgBad = it.image; it.image = '';
-          it.imgTries = (it.imgTries || 0) + 1;
+          // فشل مؤقت (429 / 403 / تايم أوت / الشبكة) مش معناه إن مفيش صورة:
+          // مش بنحسبه محاولة فاشلة، بنستنى شوية وبنعيد. ٤٢٩ عمره ما يبقى "مفيش صورة".
+          if (transientReason(v.reason)) it.imgRetryAt = Date.now() + 5 * 60 * 1000;
+          else it.imgTries = (it.imgTries || 0) + 1;
           metrics.bump('imgBad');
           metrics.bump('reason', v.reason || 'unknown');
         }
@@ -69,6 +72,9 @@ async function gateFill(data, need, budgetMs) {
         if (it.image || it.imgOk === true) continue;
         it.imgReason = it.imgReason || 'no-image-found';
         it.imgTries = (it.imgTries || 0) + 1;
+        // بعد ٣ محاولات بنبطّئ البحث مش بنقفل الصف: كل ١٥ دقيقة نجرب تاني،
+        // عشان صف اتقفل مرة ما يفضلش من غير صورة للأبد
+        if (it.imgTries >= 3) it.imgRetryAt = Date.now() + 15 * 60 * 1000;
         metrics.bump('imgNoFind');
       }
       imgcheck.countHeld(data);
@@ -85,12 +91,16 @@ async function gateFill(data, need, budgetMs) {
   }
 }
 
+// فشل مؤقت: بيتصلح لوحده لو استنينا، فمش بنحسبه فشل نهائي
+const TRANSIENT = /http-(429|403|408|5\d\d)|timeout|fetch-failed|error:/i;
+function transientReason(r) { return TRANSIENT.test(String(r || '')); }
+
 function needsImage(data) {
   const pri = (it) => (it.__sec === 'news' ? 0 : it.__sec === 'games' || it.__sec === 'worldnews' ? 1 : 2);
   // كل العناصر الناقصة، مش أول 80 بس: العنصر اللي برّه الـ80 كان بيستنى دورة كاملة
   // وعدّاد "مستني صورة" كان بيكبر من غير ما حد يحاول يجيب له صورة
   return imgcheck.itemsOf(data)
-    .filter((it) => !it.image && !(it.imgReason === 'no-image-found' && (it.imgTries || 0) >= 3))
+    .filter((it) => !it.image && !(it.imgRetryAt && it.imgRetryAt > Date.now()))
     .sort((a, b) => pri(a) - pri(b));
 }
 
