@@ -1,12 +1,41 @@
 {
   "rewrites": [
-    { "source": "/n/:id", "destination": "/api/origin?p=/n/:id" },
-    { "source": "/about", "destination": "/api/origin?p=/about" },
-    { "source": "/privacy", "destination": "/api/origin?p=/privacy" },
-    { "source": "/terms", "destination": "/api/origin?p=/terms" },
-    { "source": "/contact", "destination": "/api/origin?p=/contact" },
-    { "source": "/sitemap.xml", "destination": "/api/origin?p=/sitemap.xml" },
-    { "source": "/api/feed", "destination": "/api/origin?p=/api/feed" },
-    { "source": "/api/matches", "destination": "/api/origin?p=/api/matches" }
-  ]
+    {
+      "source": "/n/:id",
+      "destination": "/api/origin?p=/n/:id"
+    },
+    {
+      "source": "/about",
+      "destination": "/api/origin?p=/about"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/api/origin?p=/privacy"
+    },
+    {
+      "source": "/terms",
+      "destination": "/api/origin?p=/terms"
+    },
+    {
+      "source": "/contact",
+      "destination": "/api/origin?p=/contact"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/origin?p=/sitemap.xml"
+    },
+    {
+      "source": "/api/feed",
+      "destination": "/api/origin?p=/api/feed"
+    },
+    {
+      "source": "/api/matches",
+      "destination": "/api/origin?p=/api/matches"
+    }
+  ],
+  "functions": {
+    "api/tick.js": {
+      "maxDuration": 300
+    }
+  }
 }

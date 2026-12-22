@@ -1,0 +1,150 @@
+'use strict';
+// محرك الدورة: نفس الكود اللي بيشتغل في السيرفر، متجمّع هنا عشان السيرفر والـtick يستخدموه
+// (نقل ميكانيكي من server.js من غير أي تغيير في السلوك)
+const { collect } = require('./collect');
+const summary = require('./summary');
+const store = require('./store');
+const imgcheck = require('./imgcheck');
+const metrics = require('./metrics');
+const images = require('./images');
+
+// كاش فحص الصور: بنقراه من ريبو الحالة قبل أول دورة، فالصفحة تبقى جاهزة بسرعة بعد أي restart
+let lastCacheSave = 0;
+async function warmImageCache() {
+  try {
+    const f = await store.ghGetFile(imgcheck.CACHE_FILE);
+    if (f && f.text) {
+      const n = imgcheck.importCache(f.text);
+      if (n) console.log('[gate] كاش الصور: ' + n + ' صورة من آخر مرة');
+    }
+  } catch (e) {
+    console.error('[gate] كاش الصور مش اتقري:', String((e && e.message) || e));
+  }
+}
+
+// بوابة النشر: تفسير أول، بعدين فحص الصورة، وبعد كده النشر
+// الفحص السريع: بنتأكد من الصور الموجودة بس (بالكاش بتاع آخر مرة)، من غير ما نستنى جلب صور جديدة.
+// كده الصفحة تبقى جاهزة في ثواني بعد أي restart، وجلب الصور الناقصة يكمّل في الخلفية
+async function gateVerify(data) {
+  try {
+    const res = await imgcheck.verifyAll(data, { limit: 260, concurrency: 12 });
+    imgcheck.countHeld(data);
+    return res;
+  } catch (e) {
+    console.error('[gate] فشل فحص الصور:', String((e && e.message) || e));
+    return { checked: 0, ok: 0, bad: 0 };
+  }
+}
+
+// جلب صور للعناصر الناقصة + إعادة فحصها (بيشتغل في الخلفية بعد ما الصفحة تظهر)
+async function gateFill(data, need, budgetMs) {
+  try {
+    if (!need || !need.length) return;
+    const t0 = Date.now();
+    const BATCH_MS = Math.max(10000, Number(budgetMs) || 240000); // أقصى وقت للجلب في الدورة الواحدة
+    let got = 0;
+    let batch = need;
+    while (batch.length && Date.now() - t0 < BATCH_MS) {
+      const take = batch.slice(0, 60);
+      batch = batch.slice(60);
+      got += await images.fill(take, { limit: 60, concurrency: 6 });
+      for (const it of take) {
+        if (!it.image) continue;
+        const v = await imgcheck.verify(it.image);
+        const soft = !v.ok && v.soft === true;
+        it.imgOk = !!v.ok || soft;
+        it.imgSoft = soft;
+        it.imgReason = v.reason || '';
+        if (it.imgOk) { metrics.bump('imgOk'); }
+        else {
+          it.imgBad = it.image; it.image = '';
+          it.imgTries = (it.imgTries || 0) + 1;
+          metrics.bump('imgBad');
+          metrics.bump('reason', v.reason || 'unknown');
+        }
+      }
+      // اللي لسه من غير صورة بعد ما جربنا كل حاجة: بيتسجل سببه بدل ما يفضل مجهول
+      for (const it of take) {
+        if (it.image || it.imgOk === true) continue;
+        it.imgReason = it.imgReason || 'no-image-found';
+        it.imgTries = (it.imgTries || 0) + 1;
+        metrics.bump('imgNoFind');
+      }
+      imgcheck.countHeld(data);
+    }
+    if (got) console.log('[gate] صور جديدة: ' + got + ' | باقي: ' + batch.length);
+    if (Date.now() - lastCacheSave > 20 * 60 * 1000) {
+      lastCacheSave = Date.now();
+      store.ghPutFile(imgcheck.CACHE_FILE, imgcheck.exportCache(), 'imgcache ' + new Date().toISOString())
+        .then(() => console.log('[gate] كاش الصور اتحفظ'))
+        .catch((e) => console.error('[gate] كاش الصور مش اتحفظ:', String((e && e.message) || e)));
+    }
+  } catch (e) {
+    console.error('[gate] فشل جلب الصور:', String((e && e.message) || e));
+  }
+}
+
+function needsImage(data) {
+  const pri = (it) => (it.__sec === 'news' ? 0 : it.__sec === 'games' || it.__sec === 'worldnews' ? 1 : 2);
+  // كل العناصر الناقصة، مش أول 80 بس: العنصر اللي برّه الـ80 كان بيستنى دورة كاملة
+  // وعدّاد "مستني صورة" كان بيكبر من غير ما حد يحاول يجيب له صورة
+  return imgcheck.itemsOf(data)
+    .filter((it) => !it.image && !(it.imgReason === 'no-image-found' && (it.imgTries || 0) >= 3))
+    .sort((a, b) => pri(a) - pri(b));
+}
+
+async function runCycle(state, opts) {
+  if (state.refreshing) return;
+  state.refreshing = true;
+  const t0 = Date.now();
+  try {
+    const data = await collect();
+    await gateVerify(data);
+    // العناصر اللي محتاجة صورة بنجيبها بعد ما الصفحة تظهر، مش قبلها
+    const pending = needsImage(data);
+    // بنحتفظ بالصفوف الأصلية: decorate بيستبدل المصفوفة بالعناصر الجاهزة بس،
+    // فلو استدعيناه تاني بعد جلب الصور محتاجين الأصل عشان العناصر اللي بقت جاهزة ترجع
+    const raw = {
+      news: data.news, worldNews: data.worldNews, gameNews: data.gameNews,
+      social: data.social, facebook: data.facebook,
+      gamesNews: data.games && data.games.news,
+    };
+    summary.decorate(data);
+    summary.decorateTrends(data);
+    data.updatedAt = Date.now();
+    state.data = data;
+    state.at = Date.now();
+    state.error = null;
+    if (pending.length) {
+      const fill = gateFill(data, pending, opts && opts.awaitFillMs)
+        .then(() => {
+          // بعد ما صور جديدة توصل: بنعيد ترتيب الصفحة عشان العناصر اللي بقت جاهزة تظهر
+          data.news = raw.news;
+          data.worldNews = raw.worldNews;
+          data.gameNews = raw.gameNews;
+          data.social = raw.social;
+          data.facebook = raw.facebook;
+          if (data.games && raw.gamesNews) data.games.news = raw.gamesNews;
+          summary.decorate(data);
+          summary.decorateTrends(data);
+          data.updatedAt = Date.now();
+          state.data = data;
+          console.log('[gate] الصفحة اتحدّثت بعد جلب الصور');
+        })
+        .catch(() => {});
+      if (opts && opts.awaitFillMs) await fill;
+    }
+    const bad = data.health.filter((h) => !h.ok).map((h) => h.name);
+    console.log('[refresh] ok in ' + (Date.now() - t0) + 'ms | egypt=' + data.egypt.length +
+      ' arab=' + data.arab.length + ' news=' + data.news.length + ' wiki=' + data.wiki.length +
+      (bad.length ? ' | failed: ' + bad.join(', ') : ''));
+  } catch (err) {
+    state.error = String(err.message || err);
+    console.error('[refresh] failed:', state.error);
+  } finally {
+    state.refreshing = false;
+  }
+}
+
+
+module.exports = { warmImageCache, gateVerify, gateFill, needsImage, runCycle };
