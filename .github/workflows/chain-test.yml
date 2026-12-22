@@ -1,0 +1,75 @@
+name: اختبار السلسلة
+# اختبار رخيص لسلسلة التسليم الذاتي: مفيش محرك، مفيش نشر، مفيش أسرار.
+# الهدف: نتأكد إن workflow_dispatch بـGITHUB_TOKEN بيفتح تشغيل جديد،
+# وإن الـconcurrency بيمنع التراكب، وإن عدّاد الحلقات بيعلى وبيتسجل.
+on:
+  workflow_dispatch:
+    inputs:
+      chain:
+        description: "رقم الحلقة في السلسلة"
+        required: false
+        default: "1"
+
+concurrency:
+  group: chain-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+env:
+  MAX_CHAIN: "3"
+
+jobs:
+  stub:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: شغل وهمي
+        run: |
+          echo "بداية الحلقة ${CHAIN_IN:-1} — التشغيل ${{ github.run_id }}"
+          echo "concurrency group: chain-test"
+          sleep 45
+          echo "خلصت الشغل الوهمي"
+
+      - name: تسليم السلسلة
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SELF_RUN: ${{ github.run_id }}
+          CHAIN_IN: ${{ github.event.inputs.chain }}
+        run: |
+          set -u
+          CHAIN="${CHAIN_IN:-1}"
+          case "$CHAIN" in ''|*[!0-9]*) CHAIN=1 ;; esac
+          echo "الحلقة $CHAIN من $MAX_CHAIN"
+
+          others=$(curl -s -H "authorization: Bearer $GH_TOKEN" -H "accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/actions/workflows/chain-test.yml/runs?status=in_progress&per_page=50" \
+            | jq --arg self "$SELF_RUN" '[.workflow_runs[]? | select((.id|tostring) != $self)] | length')
+          echo "تشغيلات تانية شغالة: ${others:-0}"
+          if [ "${others:-0}" -gt 0 ]; then
+            echo "في تشغيل تاني شغال — مش هبعت دورة جديدة"
+            exit 0
+          fi
+
+          if [ "$CHAIN" -ge "$MAX_CHAIN" ]; then
+            echo "وصلنا السقف ($MAX_CHAIN) — وقفت"
+            exit 0
+          fi
+
+          NEXT=$((CHAIN + 1))
+          code=$(curl -s -o /tmp/d.out -w "%{http_code}" -X POST \
+            -H "authorization: Bearer $GH_TOKEN" -H "accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/actions/workflows/chain-test.yml/dispatches" \
+            -d "{\"ref\":\"main\",\"inputs\":{\"chain\":\"$NEXT\"}}")
+          echo "dispatch http=$code"
+          if [ "$code" != "204" ]; then echo "::error::فشل التسليم http=$code"; cat /tmp/d.out; exit 1; fi
+
+          sleep 8
+          newrun=$(curl -s -H "authorization: Bearer $GH_TOKEN" -H "accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/actions/workflows/chain-test.yml/runs?event=workflow_dispatch&per_page=10" \
+            | jq -r --arg self "$SELF_RUN" '[.workflow_runs[]? | select((.id|tostring) != $self)] | sort_by(.created_at) | last | .id // "?"')
+          echo "الحلقة $CHAIN سلّمت للحلقة $NEXT — run $newrun — https://github.com/$REPO/actions/runs/$newrun"
