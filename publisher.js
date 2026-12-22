@@ -48,7 +48,7 @@ function publicConfig() {
 }
 
 // data = نتيجة الدورة، أو null لو عايزين ننشر الأرشيف بس
-async function publish(data) {
+async function publish(data, opts) {
   if (!CODE_TOKEN) return { skipped: 'no token' };
   const day = dayKey();
   const todayFile = await store.ghGetFile('articles/' + day + '.json');
@@ -62,6 +62,27 @@ async function publish(data) {
 
   const files = {};
   files['archive/' + day + '.json'] = today;
+  // أي يوم اتغير (تعديل محرر على صفحة قديمة مثلاً) لازم يتنشر هو كمان،
+  // مش يوم النهاردة بس. من غير كده الصفحة القديمة تفضل بنصها القديم على Vercel.
+  const extra = new Set((opts && opts.extraDays) || []);
+  if (opts && opts.full && store.ghList) {
+    try {
+      const list = await store.ghList('articles');
+      for (const f of list || []) {
+        const n = String(typeof f === 'string' ? f : f.name || '').replace(/\.json$/, '');
+        if (/^\d{4}-\d{2}-\d{2}$/.test(n)) extra.add(n);
+      }
+    } catch (e) { console.warn('[publish] list: ' + e.message); }
+  }
+  const publishedDays = [];
+  for (const d of extra) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d)) || d === day) continue;
+    try {
+      const got = await store.ghGetFile('articles/' + d + '.json');
+      if (got && got.text) { files['archive/' + d + '.json'] = got.text; publishedDays.push(d); }
+    } catch (e) { console.warn('[publish] day ' + d + ': ' + e.message); }
+    await new Promise((r) => setTimeout(r, 150)); // بالترتيب وبهدوء: raw بتحدد الطلبات الكتير
+  }
   files['archive/index.json'] = JSON.stringify(index);
   files['archive/site.json'] = JSON.stringify(publicConfig());
   if (data) files['archive/feed.json'] = JSON.stringify(data);
@@ -94,7 +115,7 @@ async function publish(data) {
     method: 'PATCH',
     body: JSON.stringify({ sha: commit.sha }),
   });
-  return { commit: commit.sha, changed };
+  return { commit: commit.sha, changed, days: publishedDays.length, daysChanged: changed.filter((x) => /^archive\/\d{4}-\d{2}-\d{2}\.json$/.test(x)).length };
 }
 
 module.exports = { publish, publicConfig };

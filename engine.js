@@ -139,7 +139,9 @@ async function runCycle(state, opts) {
     }
     // نشر الأرشيف والفيد لريبو الكود عشان Vercel يقراهم (مش بيوقف الدورة لو فشل)
     if (!(opts && opts.noPublish)) {
-      publisher.publish(state.data)
+      const extraDays = (summary.editorialApplied ? summary.editorialApplied() : []).map((x) => x.day).filter(Boolean);
+      publisher.publish(state.data, { extraDays, full: !state.__publishedOnce })
+        .then((r) => { state.__publishedOnce = true; return r; })
         .then((r) => { if (r && (r.commit || r.skipped)) console.log('[publish] ' + JSON.stringify(r)); })
         .catch((e) => console.warn('[publish] ' + String((e && e.message) || e)));
     }
