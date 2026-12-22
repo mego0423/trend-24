@@ -6,6 +6,9 @@ const cache = new Map(); // url -> { at, img }
 const gnews = new Map(); // google-news url -> { at, url }
 const rssCache = new Map(); // trend name -> { at, urls }
 const BAD = /(^https?:\/\/news\.google\.com)|(lh3\.googleusercontent\.com\/J6_coFbogxhRI9iM864NL)/i;
+// كاش جوجل ممنوع كصورة خبر (قرار ٢٢ ديسمبر): صغيرة، مقصوصة، وهوتلينك بيتقطع.
+// لو مفيش صورة من الصحيفة نفسها، العنصر بيفضل من غير صورة.
+const GOOGLE_THUMB = /(encrypted-tbn\d*\.gstatic\.com)|(\/\/t\d\.gstatic\.com\/)|(googleusercontent\.com\/(?:s\d+|.*=s\d+))|(\/imgres\?)/i;
 
 // بحث جوجل نيوز باسم الترند نفسه: بيجيب مقالات عن الشخص أو الموضوع ده بالتحديد
 async function newsSearch(title, limit) {
@@ -88,6 +91,8 @@ function decodeEnt(s) {
 
 async function ogImage(url) {
   if (!/^https?:/.test(String(url || ''))) return '';
+  // صفحة بحث/كاش جوجل مش مصدر صورة: اللي هترجعه صورة من كاشها
+  if (/(^|\.)google\.(com|[a-z]{2,3})\//i.test(String(url)) || GOOGLE_THUMB.test(String(url))) return '';
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < TTL) return hit.img;
   let img = '';
@@ -107,7 +112,7 @@ async function ogImage(url) {
           html.match(/<link[^>]+rel=["']image_src["'][^>]+href=["']([^"']+)["']/i);
         if (m) {
           img = decodeEnt(m[1]).trim();
-          if (!/^https?:\/\//.test(img) || BAD.test(img)) img = '';
+          if (!/^https?:\/\//.test(img) || BAD.test(img) || GOOGLE_THUMB.test(img)) img = '';
         }
       }
     }
@@ -238,4 +243,6 @@ async function fill(items, opts) {
   return found;
 }
 
-module.exports = { ogImage, ytThumb, wikiThumb, newsSearch, fallbackArt, fill, resolveGoogleNews, cache, gnews, rssCache };
+function isGoogleThumb(u) { return GOOGLE_THUMB.test(String(u || '')); }
+
+module.exports = { ogImage, ytThumb, wikiThumb, newsSearch, fallbackArt, fill, resolveGoogleNews, cache, gnews, rssCache, isGoogleThumb };

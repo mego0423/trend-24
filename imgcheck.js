@@ -28,6 +28,10 @@ const stats = { checked: 0, ok: 0, bad: 0, heldNoSummary: 0, heldNoImage: 0, las
 // شعارات وأيقونات وأفاتارات وبيكسلات: مالهاش لازمة كصورة خبر
 const BAD_URL = /(\/logo|\/logos?\/|sprite|favicon|placeholder|\/icon[s]?\/|\/avatar|default[-_]?(image|img|thumb)|blank\.(gif|png)|pixel\.(gif|png)|spacer\.(gif|png)|1x1|transparent\.(gif|png))(\?|$|\/)/i;
 const BAD_EXT = /\.(svg|ico)(\?|$)/i;
+// صور من كاش جوجل (encrypted-tbn*.gstatic.com وغيرها): مش صورة الخبر نفسه،
+// بتبقى صغيرة ومقصوصة والهوتلينك بيتقطع. قرار ٢٢ ديسمبر: مبنختارهاش خالص،
+// ولو مفيش غيرها الصفحة بتفضل من غير صورة — أحسن من صورة رخيصة أو مكسورة.
+const GOOGLE_THUMB = /(encrypted-tbn\d*\.gstatic\.com)|(\/\/t\d\.gstatic\.com\/)|(googleusercontent\.com\/(?:s\d+|.*=s\d+))|(\/imgres\?)/i;
 
 function dims(buf) {
   try {
@@ -78,6 +82,7 @@ async function verify(url) {
   if (!/^https?:\/\//i.test(u)) return { ok: false, reason: 'not-http' };
   if (BAD_EXT.test(u)) return { ok: false, reason: 'svg-or-ico' };
   if (BAD_URL.test(u)) return { ok: false, reason: 'logo-or-placeholder' };
+  if (GOOGLE_THUMB.test(u)) return { ok: false, reason: 'google-thumb' };
   const ck = level + '|' + u;
   const hit = cache.get(ck);
   if (hit && Date.now() - hit.at < (hit.ok || hit.soft ? OK_TTL : BAD_TTL)) return hit;

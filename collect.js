@@ -183,7 +183,11 @@ async function googleTrends(code, name) {
       url: tag(n, 'ht:news_item_url'),
       source: tag(n, 'ht:news_item_source'),
     })).filter((n) => n.title && n.url);
-    const image = tag(b, 'ht:picture') || (news[0] && '') || '';
+    // صورة الترند من فيد جوجل بتيجي من كاش جوجل (gstatic): مش صورة الخبر.
+    // قرار ٢٢ ديسمبر: بنسيبها فاضية عشان ناخد og:image بتاع الصحيفة نفسها،
+    // ولو مفيش، العنصر بيفضل من غير صورة بدل صورة مقصوصة هوتلينكها بيتقطع.
+    const pic = tag(b, 'ht:picture') || '';
+    const image = pic && !images.isGoogleThumb(pic) ? pic : '';
     const fields = trendAnchorFields(news, title);
     return {
       rank: i + 1,

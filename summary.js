@@ -820,6 +820,23 @@ function isRealArticleUrl(url) {
   return true;
 }
 
+// صفحة بحث أو تاج أو قسم: مش مقال بأي قراءة، والحكم عليها ميكانيكي.
+// دي الحالة الوحيدة اللي badLink بيحجز فيها العنصر (قرار ٢٢ ديسمبر).
+function isSearchPageUrl(url) {
+  const s = String(url || '').trim();
+  if (!/^https?:\/\//i.test(s)) return false;
+  let u;
+  try { u = new URL(s); } catch { return false; }
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  let path = u.pathname || '/';
+  try { path = decodeURIComponent(path); } catch {}
+  const q = (u.search || '').toLowerCase();
+  if (/^(x|twitter)\.com$/.test(host) && /^\/search(\/|$)/i.test(path)) return true;
+  if (/\/(search|tag|tags|category|categories|section|sections|topic|topics)(\/|$)/i.test(path)) return true;
+  if (/(^|&)(q|s|query|search|tag)=/.test(q)) return true;
+  return false;
+}
+
 const STOPWORDS = new Set(['اليوم', 'النهاردة', 'برنامج', 'مباراة', 'ضد', 'في', 'من', 'على', 'عن', 'مع', 'الى', 'إلى', 'كأس', 'دوري', 'خبر', 'أخبار', 'بعد', 'قبل', 'حول', 'بين']);
 function topicMatch(text, it) {
   const t = String(text || '');
@@ -923,6 +940,7 @@ function editorialHoldReason(it, text, rec) {
 const checks = { badLink: 0, otherOutletCited: 0, otherOutletBare: 0, offTopic: 0, thin: 0, staleEdit: 0, searchOpening: 0 };
 const checkSamples = [];
 const badLinkSamples = []; // عينات badLink لوحدها، عشان الـ60 عينة العامة بتتملى بالعدادات التانية
+const badLinkHold = new Map(); // عناصر محجوزة لأن لينكها مش مقال (حاجز من ٢٢ ديسمبر)
 const thinSamples = []; // وعينات بوابة الرقة كمان، عشان نعرف السبب لكل واحدة
 const searchSamples = [];
 const staleSamples = []; // تعديلات محرر قديمة اتوقفت: الصفحة اتحركت من تحت صاحبها
@@ -1073,11 +1091,20 @@ async function pump() {
       // حاجز: لينك المقال المرجعي لازم يكون مقال حقيقي (قبل ما نصرف أي طلب على المحرك)
       const refUrl = (job.it.anchor && job.it.anchor.url) || job.it.sourceUrl || job.it.url;
       // قسم إكس لينكه بحث على إكس بالتصميم، فمش داخل في الفحص
-      // عداد مش حاجز (٢١ ديسمبر): الحاجز كان بيبلع الصفحات لوحده. بنعدّ وبنكمّل،
-      // وكل حالة بتتحفظ بلينكها في badLinkSamples عشان نقدر نقراها بعد كده.
+      // قرار ٢٢ ديسمبر: badLink بقى حاجز مش عداد، بس للحالة الميكانيكية بس:
+      // صفحة بحث/تاج/قسم (زي x.com/search) — دي مش مقال بأي قراءة، مفيش تقدير فيها.
+      // لينك ملفوف من جوجل نيوز (news.google.com/rss/articles) مش داخل هنا: المقال
+      // اللي وراه حقيقي، فبيفضل متعدّد مش محجوز عشان الحاجز ما يبلعش أخبار حقيقية.
       if (job.kind !== 'social' && !isRealArticleUrl(refUrl)) {
-        logCheck('badLink', job.it, { url: String(refUrl).slice(0, 200) });
-        console.warn('[check] ' + job.id + ': لينك المقال مش مقال — ' + String(refUrl).slice(0, 160));
+        const searchPage = isSearchPageUrl(refUrl);
+        logCheck('badLink', job.it, { url: String(refUrl).slice(0, 200), held: searchPage ? 1 : 0 });
+        if (searchPage) {
+          badLinkHold.set(job.id, Date.now());
+          stats.heldBadLink = (stats.heldBadLink || 0) + 1;
+          console.warn('[check] ' + job.id + ': لينك بحث/تاج مش مقال — اتحجز ومش هينشر');
+          continue;
+        }
+        console.warn('[check] ' + job.id + ': لينك المقال ملفوف — ' + String(refUrl).slice(0, 120));
       }
       let usedAlt = false;
       let usedProvider = '';
@@ -1410,6 +1437,7 @@ module.exports = {
   lastProvider: () => lastProvider,
   gaps: () => ({ gemini: GAP_MS, groq: GROQ_GAP_MS, alt: ALT_GAP_MS }),
   __isRealArticleUrl: isRealArticleUrl,
+  __isSearchPageUrl: isSearchPageUrl,
   __thinReason: thinReason,
   applyEditorial,
   editorialSkips: () => editorialSkips.slice(-40).map((x) => ({ id: x.id, why: x.why, named: x.named, at: x.at })),
@@ -1424,6 +1452,7 @@ module.exports = {
     otherOutletBare: checks.otherOutletBare,
     offTopic: checks.offTopic,
     gateThin: checks.thin,
+    heldBadLink: badLinkHold.size,
     staleEdit: checks.staleEdit || 0,
     searchOpening: checks.searchOpening || 0,
     searchOpeningSamples: searchSamples.slice(-5),
