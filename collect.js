@@ -183,11 +183,11 @@ async function googleTrends(code, name) {
       url: tag(n, 'ht:news_item_url'),
       source: tag(n, 'ht:news_item_source'),
     })).filter((n) => n.title && n.url);
-    // صورة الترند من فيد جوجل بتيجي من كاش جوجل (gstatic): مش صورة الخبر.
-    // قرار ٢٢ ديسمبر: بنسيبها فاضية عشان ناخد og:image بتاع الصحيفة نفسها،
-    // ولو مفيش، العنصر بيفضل من غير صورة بدل صورة مقصوصة هوتلينكها بيتقطع.
-    const pic = tag(b, 'ht:picture') || '';
-    const image = pic && !images.isGoogleThumb(pic) ? pic : '';
+    // صورة الفيد من جوجل بتيجي من كاش جوجل: هي صورة الخبر نفسها بس متخزنة عندهم.
+    // قرار ٢٢ ديسمبر: مش الاختيار الأول — بنجرب og:image بتاع الصحيفة الأول،
+    // وصورة الفيد بتتحط بديل بس لو ملقيناش حاجة، وبعد فحص المقاس (feedFallback).
+    const feedImage = tag(b, 'ht:picture') || '';
+    const image = '';
     const fields = trendAnchorFields(news, title);
     return {
       rank: i + 1,
@@ -195,6 +195,7 @@ async function googleTrends(code, name) {
       traffic: parseTraffic(trafficLabel),
       trafficLabel: trafficLabel || '',
       image,
+      feedImage,
       imageSource: tag(b, 'ht:picture_source'),
       url: fields.url,
       source: fields.source,
@@ -624,7 +625,9 @@ async function collect() {
       arabLists.reduce((a, c) => a.concat(c.trends.slice(0, 3)), []),
       worldLists.reduce((a, c) => a.concat(c.trends.slice(0, 3)), []),
     );
-    const job = images.fill(rows, { limit: 44, concurrency: 3, space: 400 }).then((n) => new Array(n).fill(1));
+    // الأول: صورة الصحيفة نفسها. البديل (صورة الفيد) بيتحط بعد كده للّي فشل بس.
+    const job = images.fill(rows, { limit: 44, concurrency: 3, space: 400 })
+      .then((n) => images.feedFallback(rows).then(() => new Array(n).fill(1)));
     const cap = new Promise((r) => setTimeout(() => r([]), 18000));
     return Promise.race([job, cap]);
   }, 0);

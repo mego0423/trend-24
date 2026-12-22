@@ -85,7 +85,8 @@ async function verify(url) {
   if (!/^https?:\/\//i.test(u)) return { ok: false, reason: 'not-http' };
   if (BAD_EXT.test(u)) return { ok: false, reason: 'svg-or-ico' };
   if (BAD_URL.test(u)) return { ok: false, reason: 'logo-or-placeholder' };
-  if (GOOGLE_THUMB.test(u)) return { ok: false, reason: 'google-thumb' };
+  // صورة من كاش جوجل مسموحة كبديل، بس بمقاس أكبر: الصغيرة المتقصوصة أسوأ من فاضي
+  const thumb = GOOGLE_THUMB.test(u);
   const ck = level + '|' + u;
   const hit = cache.get(ck);
   if (hit && Date.now() - hit.at < (hit.ok || hit.soft ? OK_TTL : hit.transient ? TRANSIENT_TTL : BAD_TTL)) return hit;
@@ -113,6 +114,12 @@ async function verify(url) {
         out = { at: Date.now(), ok: false, reason: 'too-small', bytes };
       } else if (bytes > MAX_BYTES) {
         out = { at: Date.now(), ok: false, soft: true, reason: 'too-big', bytes };
+      } else if (thumb) {
+        // صورة الفيد (كاش جوجل) ليها حكم لوحدها: الصف بيتعرض ٨٤×٦٤ (٩٢×٧٠ موبايل)،
+        // فـ ٢٨٠×١٥٠ كفاية. أقل من كده = فاضي أحسن من صورة مهروسة.
+        if (!d) out = { at: Date.now(), ok: false, reason: 'thumb-no-dims', bytes };
+        else if (d.w < 280 || d.h < 150 || bytes < 5000) out = { at: Date.now(), ok: false, reason: 'thumb-too-small', bytes, w: d.w, h: d.h };
+        else out = { at: Date.now(), ok: true, reason: 'thumb-ok', bytes, w: d.w, h: d.h };
       } else if (bytes < lim.bytes) {
         out = { at: Date.now(), ok: false, soft: true, reason: 'small-file', bytes };
       } else if (!d) {

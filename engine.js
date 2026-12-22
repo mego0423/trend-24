@@ -68,6 +68,8 @@ async function gateFill(data, need, budgetMs) {
         }
       }
       // اللي لسه من غير صورة بعد ما جربنا كل حاجة: بيتسجل سببه بدل ما يفضل مجهول
+      // اللي لسه من غير صورة: بنحط صورة الفيد بديل (لو مقاسها مقبول) عشان ما يفضلش فاضي
+      await images.feedFallback(take);
       for (const it of take) {
         if (it.image || it.imgOk === true) continue;
         it.imgReason = it.imgReason || 'no-image-found';

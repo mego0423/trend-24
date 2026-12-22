@@ -1,5 +1,6 @@
 'use strict';
 // صور صفوف الترند: من صفحة الخبر نفسه، ولو مفيش صورة خالص بنرسم بديل بلون القسم
+const imgcheck = require('./imgcheck');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36';
 const TTL = 12 * 60 * 60 * 1000;
 // نتيجة فاضية متخزنة ١٢ ساعة كانت بتقفل الصفحة: أول محاولة بتفشل (429/403/تايم أوت)
@@ -115,7 +116,7 @@ async function ogImage(url) {
           html.match(/<link[^>]+rel=["']image_src["'][^>]+href=["']([^"']+)["']/i);
         if (m) {
           img = decodeEnt(m[1]).trim();
-          if (!/^https?:\/\//.test(img) || BAD.test(img) || GOOGLE_THUMB.test(img)) img = '';
+          if (!/^https?:\/\//.test(img) || BAD.test(img)) img = '';
         }
       }
     }
@@ -202,7 +203,8 @@ async function ytThumb(q) {
 
 // بيملا الصور لصفوف الترند بالترتيب، وبيرجع عدد اللي لقى لهم صورة
 async function fill(items, opts) {
-  const list = (items || []).filter((it) => it && !it.image);
+  // الصف اللي شايل صورة الفيد كبديل لسه قابل للترقية: بنجرب صورة الصحيفة عليه
+  const list = (items || []).filter((it) => it && (!it.image || it.imgFallback));
   if (!list.length) return 0;
   const limit = Math.max(1, (opts && opts.limit) || 40);
   const conc = Math.max(1, (opts && opts.concurrency) || 3);
@@ -223,7 +225,7 @@ async function fill(items, opts) {
         const target = /news\.google\.com\/rss\/articles/i.test(u) ? await resolveGoogleNews(u) : u;
         if (!target) continue;
         const img = await ogImage(target);
-        if (img) { it.image = img; found++; break; }
+        if (img) { it.image = img; it.imgFallback = false; found++; break; }
       }
       if (!it.image) {
         const cands = await newsSearch(it.title, 5);
@@ -232,7 +234,7 @@ async function fill(items, opts) {
           const target = await resolveGoogleNews(u);
           if (!target) continue;
           const img = await ogImage(target);
-          if (img) { it.image = img; found++; break; }
+          if (img) { it.image = img; it.imgFallback = false; found++; break; }
         }
       }
       if (!it.image) {
@@ -252,4 +254,42 @@ async function fill(items, opts) {
 
 function isGoogleThumb(u) { return GOOGLE_THUMB.test(String(u || '')); }
 
-module.exports = { ogImage, ytThumb, wikiThumb, newsSearch, fallbackArt, fill, resolveGoogleNews, cache, gnews, rssCache, isGoogleThumb };
+// صورة الفيد (نسخة جوجل من صورة الخبر نفسه) بتتحط كبديل بس، ومش قبل فحص المقاس:
+// صورة صغيرة متقصوصة أسوأ من مفيش صورة. أول ما جلب الصحيفة ينجح بنرقّيها.
+const sizeCache = new Map();
+// صورة الفيد بتوصل ٣٠٠×١٦٨ تقريباً. الصفوف دي بتتعرض في كارت ٨٤×٦٤ (٩٢×٧٠ على الموبايل)،
+// يعني ٣٠٠ بكسل عرض كفاية. أقل من كده بيبقى مهروس، وساعتها فاضي أحسن.
+const THUMB_MIN_W = 280;
+const THUMB_MIN_H = 150;
+async function sizeOk(url) {
+  const u = String(url || '');
+  if (!/^https?:\/\//i.test(u)) return false;
+  const hit = sizeCache.get(u);
+  if (hit && Date.now() - hit.at < 6 * 60 * 60 * 1000) return hit.ok;
+  let ok = false;
+  try {
+    const r = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(9000) });
+    if (r.ok && /^image\//i.test(String(r.headers.get('content-type') || ''))) {
+      const buf = Buffer.from(await r.arrayBuffer());
+      const d = imgcheck.dims(buf);
+      ok = !!(d && d.w >= THUMB_MIN_W && d.h >= THUMB_MIN_H && buf.length >= 5000);
+    }
+  } catch { ok = false; }
+  sizeCache.set(u, { at: Date.now(), ok });
+  return ok;
+}
+
+// بيملا صورة الفيد كبديل للصفوف اللي لسه من غير صورة (بعد ما جلب الصحيفة يفشل)
+async function feedFallback(items) {
+  let n = 0;
+  for (const it of items || []) {
+    if (!it || it.image || !it.feedImage) continue;
+    if (!(await sizeOk(it.feedImage))) continue;
+    it.image = it.feedImage;
+    it.imgFallback = true;
+    n++;
+  }
+  return n;
+}
+
+module.exports = { ogImage, ytThumb, wikiThumb, newsSearch, fallbackArt, fill, resolveGoogleNews, cache, gnews, rssCache, isGoogleThumb, sizeOk, feedFallback };
