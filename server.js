@@ -165,6 +165,7 @@ const server = http.createServer(async (req, res) => {
         gaps: summary.gaps(),
         checks: summary.checks(),
         staleEdits: summary.staleEdits ? summary.staleEdits() : [],
+        editorial: { applied: summary.editorialApplied ? summary.editorialApplied() : [], skips: summary.editorialSkips ? summary.editorialSkips() : [] },
         gate: {
           heldNoSummary: imgcheck.stats.heldNoSummary,
           heldNoImage: imgcheck.stats.heldNoImage,

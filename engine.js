@@ -100,6 +100,8 @@ async function runCycle(state, opts) {
   const t0 = Date.now();
   try {
     const data = await collect();
+    // تعديلات المحرر بتتطبق كل دورة، مش بس وقت الـrestart
+    try { await summary.applyEditorial(); } catch (e) { console.warn('[editorial] ' + String((e && e.message) || e)); }
     await gateVerify(data);
     // العناصر اللي محتاجة صورة بنجيبها بعد ما الصفحة تظهر، مش قبلها
     const pending = needsImage(data);

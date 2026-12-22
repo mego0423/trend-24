@@ -518,10 +518,81 @@ function fallback(it) {
 /* ---------- أرشيف الصفحات ---------- */
 const map = new Map();       // id -> record
 const dirty = new Map();     // day -> true
+const editorialSkips = [];   // تعديلات محرر مااتطبقتش: بالـid والسبب، عشان تبان في health
+const editorialApplied = []; // تعديلات اتطبقت على سجل مش موجود في الذاكرة
 let archiveReady = false;
 let saveTimer = null;
 
 function dayKey(ts) { return new Date(ts || Date.now()).toISOString().slice(0, 10); }
+
+function pushEditorialSkip(id, why) {
+  editorialSkips.push({ id: String(id || ''), why: String(why || ''), at: Date.now() });
+  while (editorialSkips.length > 60) editorialSkips.shift();
+}
+
+// اليوم اللي فيه السجل: من فهرس الأرشيف المنشور (بدون توكن)
+async function editorialDayOf(id) {
+  try {
+    const r = await fetch('https://raw.githubusercontent.com/mego0423/trend-24/main/archive/index.json?v=' + Math.floor(Date.now() / 300000), { headers: { 'user-agent': 'trend-24' } });
+    if (r.ok) { const m = await r.json(); if (m && m[id]) return String(m[id]); }
+  } catch (e) {}
+  return '';
+}
+
+// تعديلات المحرر: بتتطبق على اللي في الذاكرة، وعلى اللي مش في الذاكرة كمان
+// (بنجيب سجله من الأرشيف بالـid). اللي مش موجود في الأرشيف خالص بيتسجل كـmissing-record
+// بدل ما يتساب من غير ما حد يعرف.
+let editorialBusy = null;
+async function applyEditorial() {
+  if (editorialBusy) return editorialBusy;
+  editorialBusy = (async () => {
+    let applied = 0;
+    for (const [id, text] of Object.entries(EDITORIAL)) {
+      const want = String(text || '').trim();
+      if (!want) continue;
+      const rec = map.get(id);
+      if (rec) {
+        if (String(rec.x || '').trim() === want) continue;
+        const item = { title: rec.t, source: rec.s, url: rec.u, news: [] };
+        const held = editorialHoldReason(item, want, rec);
+        if (held) { logCheck('staleEdit', { id, title: rec.t, source: rec.s }, held); pushEditorialSkip(id, held); continue; }
+        rec.x = want; rec.v = PROMPT_VERSION; rec.alt = 0; rec.editedAt = Date.now();
+        map.set(id, rec);
+        if (rec.d) dirty.set(rec.d, true);
+        applied++;
+        continue;
+      }
+      if (!store.durable || !store.durable().configured) { pushEditorialSkip(id, 'not-in-memory'); continue; }
+      const day = await editorialDayOf(id);
+      if (!day) { pushEditorialSkip(id, 'missing-record'); continue; }
+      const got = await store.ghGetFile('articles/' + day + '.json');
+      if (!got || !got.text) { pushEditorialSkip(id, 'day-file-missing'); continue; }
+      let obj = null;
+      try { obj = JSON.parse(got.text); } catch (e) { obj = null; }
+      if (!obj) { pushEditorialSkip(id, 'bad-json'); continue; }
+      const rec2 = obj[id];
+      if (!rec2) { pushEditorialSkip(id, 'missing-record'); continue; }
+      if (String(rec2.x || '').trim() === want) continue;
+      const item2 = { title: rec2.t, source: rec2.s, url: rec2.u, news: [] };
+      const held2 = editorialHoldReason(item2, want, rec2);
+      if (held2) { logCheck('staleEdit', { id, title: rec2.t, source: rec2.s }, held2); pushEditorialSkip(id, held2); continue; }
+      rec2.x = want; rec2.v = PROMPT_VERSION; rec2.alt = 0; rec2.editedAt = Date.now();
+      obj[id] = rec2;
+      try {
+        await store.ghPutFile('articles/' + day + '.json', JSON.stringify(obj));
+        editorialApplied.push({ id, day, at: Date.now() });
+        while (editorialApplied.length > 20) editorialApplied.shift();
+        if (day === dayKey()) map.set(id, rec2);
+        applied++;
+      } catch (e) {
+        pushEditorialSkip(id, 'save-failed');
+      }
+    }
+    if (applied) checksDirty = true;
+    return applied;
+  })();
+  try { return await editorialBusy; } finally { editorialBusy = null; }
+}
 
 let archiveLoading = null;
 async function loadArchive() {
@@ -548,21 +619,7 @@ async function loadArchive() {
     }
     // تعديلات المحرر بتتطبق على السجل نفسه وقت التحميل، مش بس لما العنصر يعدي
     // دورة جديدة. العنصر اللي خرج من الفيد كان تعديله بيضيع للأبد.
-    let ed = 0;
-    for (const [id, text] of Object.entries(EDITORIAL)) {
-      const want = String(text || '').trim();
-      if (!want) continue;
-      const rec = map.get(id);
-      if (!rec) continue;
-      if (String(rec.x || '').trim() === want) continue;
-      const item = { title: rec.t, source: rec.s, url: rec.u, news: [] };
-      const held = editorialHoldReason(item, want, rec);
-      if (held) { logCheck('staleEdit', { id, title: rec.t, source: rec.s }, held); continue; }
-      rec.x = want; rec.v = PROMPT_VERSION; rec.alt = 0; rec.editedAt = Date.now();
-      map.set(id, rec);
-      if (rec.d) dirty.set(rec.d, true);
-      ed++;
-    }
+    const ed = await applyEditorial();
     if (ed) { console.log('[articles] تعديلات محرر اتطبقت على ' + ed + ' صفحة'); checksDirty = true; }
     console.log('[articles] اتقرأ ' + map.size + ' صفحة من الأرشيف');
   } catch (e) {
@@ -1342,6 +1399,9 @@ module.exports = {
   gaps: () => ({ gemini: GAP_MS, groq: GROQ_GAP_MS, alt: ALT_GAP_MS }),
   __isRealArticleUrl: isRealArticleUrl,
   __thinReason: thinReason,
+  applyEditorial,
+  editorialSkips: () => editorialSkips.slice(-40),
+  editorialApplied: () => editorialApplied.slice(-20),
   __isXItem: isXItem,
   __topicMatch: topicMatch,
   __otherOutletNamed: otherOutletNamed,
