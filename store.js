@@ -52,10 +52,19 @@ async function ghGet() {
 // عدّاد تعارضات الكتابة (٢٣ ديسمبر): بيتعرض في /health، عشان اللي بره المحرك
 // (مش اللي قاعد على الكونسول) يقدر يشوف مين الكاتب التاني. total من آخر قومة،
 // و last فيه المسار والوقت والبصمتين.
-const ghConflicts = { total: 0, last: null };
-function noteConflict(p, mine, theirs) {
+// ٢٣ ديسمبر: في نوعين مختلفين من 409، ولازم يتعدّوا لوحدهم.
+// content = الملف نفسه اتغير فعلاً (كاتب تاني كتب محتوى مختلف) — ده اللي الدمج بيعالجه.
+// branch  = الملف زي ما هو (نفس البصمة اللي بعتناها) وبرضه اترفض، لأن حاجة تانية
+//           حرّكت رأس الفرع في نفس اللحظة (PUT متوازي على مسار تاني).
+// again   = 409 تاني بعد إعادة المحاولة.
+const ghConflicts = { total: 0, content: 0, branch: 0, again: 0, last: null };
+function noteConflict(p, mine, theirs, kind) {
+  const k = kind || 'content';
   ghConflicts.total++;
-  ghConflicts.last = { path: String(p || ''), at: Date.now(), mine: String(mine || ''), theirs: String(theirs || '') };
+  if (k === 'branch') ghConflicts.branch++;
+  else if (k === 'again') ghConflicts.again++;
+  else ghConflicts.content++;
+  ghConflicts.last = { path: String(p || ''), at: Date.now(), kind: k, mine: String(mine || ''), theirs: String(theirs || '') };
 }
 
 async function ghPut(json) {
@@ -77,12 +86,12 @@ async function ghPut(json) {
     if (r.status === 409 && attempt === 0) {
       const mine = ghSha;
       try { await ghGet(); } catch (e) { console.warn('[gh] re-read ' + GH.path + ': ' + e.message); }
-      noteConflict(GH.path, mine, ghSha);
+      noteConflict(GH.path, mine, ghSha, ghSha && mine && ghSha === mine ? 'branch' : 'content');
       console.warn('[gh] 409 ' + GH.path + ': كنا بنكتب على ' + (mine || '(جديد)') + ' والملف بقى على ' + (ghSha || '؟') + ' — محاولة تانية');
       await new Promise((res) => setTimeout(res, 150 + Math.floor(Math.random() * 250)));
       continue;
     }
-    if (r.status === 409) noteConflict(GH.path, ghSha, '(409 تاني)');
+    if (r.status === 409) noteConflict(GH.path, ghSha, '(409 تاني)', 'again');
     throw new Error('github put ' + r.status + ' ' + errText);
   }
   throw new Error('github put 409 مرتين: ' + GH.path);
@@ -160,7 +169,8 @@ async function ghPutFile(p, text, message, opts) {
     if (r.status === 409 && attempt === 0) {
       let remote = null;
       try { remote = await ghGetFile(p); } catch (e) { console.warn('[gh] re-read ' + p + ': ' + e.message); }
-      noteConflict(p, sha, remote && remote.sha);
+      const theirsSha = (remote && remote.sha) || '';
+      noteConflict(p, sha, theirsSha, theirsSha && sha && theirsSha === sha ? 'branch' : 'content');
       console.warn('[gh] 409 ' + p + ': كنا بنكتب على ' + (sha || '(جديد)') + ' والملف بقى على ' + ((remote && remote.sha) || '؟') + ' — محاولة تانية' + (opts && opts.merge ? ' بعد الدمج' : ''));
       if (opts && opts.merge && remote && remote.text) {
         const merged = mergeRecordJson(out, remote.text);
@@ -169,7 +179,7 @@ async function ghPutFile(p, text, message, opts) {
       await new Promise((res) => setTimeout(res, 150 + Math.floor(Math.random() * 250)));
       continue;
     }
-    if (r.status === 409) noteConflict(p, sha, '(409 تاني)');
+    if (r.status === 409) noteConflict(p, sha, '(409 تاني)', 'again');
     throw new Error('github put ' + r.status + ' ' + errText);
   }
   throw new Error('github put 409 مرتين: ' + p);
@@ -305,4 +315,4 @@ async function flushNow() {
   return true;
 }
 
-module.exports = { load, save, ensurePassword, verify, setPassword, makeSession, validSession, csrf, hydrate, durable, DIR, FILE, ghList, ghGetFile, ghGet, ghPutFile, ghPut, flushNow, conflicts: () => ({ total: ghConflicts.total, last: ghConflicts.last }) };
+module.exports = { load, save, ensurePassword, verify, setPassword, makeSession, validSession, csrf, hydrate, durable, DIR, FILE, ghList, ghGetFile, ghGet, ghPutFile, ghPut, flushNow, conflicts: () => ({ total: ghConflicts.total, content: ghConflicts.content, branch: ghConflicts.branch, again: ghConflicts.again, last: ghConflicts.last }) };
