@@ -677,11 +677,16 @@ function record(it, text, section, alt) {
   // نفس الحكاية للينك المصدر: لو الفيد غيّر لينك نفس العنصر، اللينك المثبّت هو
   // اللي يفضل مع الاسم، عشان الاسم والزرار ما يختلفوش أبدًا
   const pinnedUrl = prev && prev.u ? prev.u : String(it.url || '');
+  // عنوان المقال المرجعي: النص مكتوب منه، فبيتثبت معاه زي اللينك والاسم.
+  // (٢٣ ديسمبر — مطلوب من عامل الملخصات عشان يقدر يقيس صفوف "النص بيحكي مقال تاني"
+  // بدل ما يقدّرها؛ مش بيتعرض في الفيد، ده سجل أرشيف بس.)
+  const pinnedAnchor = (prev && prev.a) || String((it.anchor && it.anchor.title) || '');
   const rec = {
     d: (prev && prev.d) || dayKey(),
     t: String(it.title || '').slice(0, 300),
     u: pinnedUrl,
     s: pinned,
+    a: String(pinnedAnchor || '').slice(0, 300),
     i: String(it.image || ''),
     p: it.publishedAt || 0,
     sec: section || it.section || 'news',
