@@ -590,15 +590,15 @@ async function applyEditorial() {
       if (held2) { logCheck('staleEdit', { id, title: rec2.t, source: rec2.s }, held2); pushEditorialSkip(id, held2); continue; }
       rec2.x = want; rec2.v = PROMPT_VERSION; rec2.alt = 0; rec2.editedAt = Date.now();
       obj[id] = rec2;
-      try {
-        await store.ghPutFile('articles/' + day + '.json', JSON.stringify(obj), undefined, { merge: true });
-        editorialApplied.push({ id, day, at: Date.now() });
-        while (editorialApplied.length > 20) editorialApplied.shift();
-        if (day === dayKey()) map.set(id, rec2);
-        applied++;
-      } catch (e) {
-        pushEditorialSkip(id, 'save-failed');
-      }
+      // الكتابة بتعدي من flush(): بنحط السجل في الذاكرة وبنعلّم اليوم متسخ،
+      // فما يبقاش فيه كاتبين على نفس الملف. الدمج في flush بياخد الأحدث at،
+      // والتعادل بيفوز فيه نصنا، فالتصحيح مش بيضيع.
+      map.set(id, rec2);
+      dirty.set(day, true);
+      scheduleSave(day);
+      editorialApplied.push({ id, day, at: Date.now() });
+      while (editorialApplied.length > 20) editorialApplied.shift();
+      applied++;
     }
     if (applied) checksDirty = true;
     return applied;
@@ -656,8 +656,9 @@ async function flush() {
     if (!store.durable || !store.durable().configured) { dirty.clear(); return; }
     if (checksDirty && store.ghPutFile) {
       checksDirty = false;
-      store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples, badLinkSamples, thinSamples, budget: { day: budgetDay, req: groqReq, tok: groqTok, samples: tokSamples, sum: tokSum } }, null, 1), 'counters')
-        .catch((e) => { checksDirty = true; console.warn('[check] counters: ' + e.message); });
+      try {
+        await store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples, badLinkSamples, thinSamples, budget: { day: budgetDay, req: groqReq, tok: groqTok, samples: tokSamples, sum: tokSum } }, null, 1), 'counters');
+      } catch (e) { checksDirty = true; console.warn('[check] counters: ' + e.message); }
     }
     for (const day of Array.from(dirty.keys())) {
       dirty.delete(day);
