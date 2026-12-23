@@ -648,34 +648,43 @@ function scheduleSave(day) {
   saveTimer = setTimeout(flush, 15000);
 }
 
+let flushing = false; // حارس: مفيش فلاشينج بيبدأ قبل ما اللي قبله يخلص
 async function flush() {
-  if (!store.durable || !store.durable().configured) { dirty.clear(); return; }
-  if (checksDirty && store.ghPutFile) {
-    checksDirty = false;
-    store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples, badLinkSamples, thinSamples, budget: { day: budgetDay, req: groqReq, tok: groqTok, samples: tokSamples, sum: tokSum } }, null, 1), 'counters')
-      .catch((e) => { checksDirty = true; console.warn('[check] counters: ' + e.message); });
-  }
-  for (const day of Array.from(dirty.keys())) {
-    dirty.delete(day);
-    const obj = {};
-    for (const [id, rec] of map) if (rec.d === day) obj[id] = rec;
-    try {
-      // merge: لو حد تاني كتب نفس اليوم في نفس اللحظة، بنكتب الاتحاد مش نسختنا فوقه
-      const res = await store.ghPutFile('articles/' + day + '.json', JSON.stringify(obj), undefined, { merge: true });
-      if (res && res.merged && res.text) {
-        try {
-          const mergedObj = JSON.parse(res.text);
-          for (const id of Object.keys(mergedObj)) {
-            const cur = map.get(id);
-            const next = mergedObj[id];
-            if (!cur || Number((next && next.at) || 0) > Number((cur && cur.at) || 0)) map.set(id, next);
-          }
-        } catch (e) { console.warn('[articles] دمج: ' + e.message); }
-      }
-    } catch (e) {
-      console.warn('[articles] حفظ ' + day + ' فشل: ' + e.message);
-      dirty.set(day, true);
+  if (flushing) return;
+  flushing = true;
+  try {
+    if (!store.durable || !store.durable().configured) { dirty.clear(); return; }
+    if (checksDirty && store.ghPutFile) {
+      checksDirty = false;
+      store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples, badLinkSamples, thinSamples, budget: { day: budgetDay, req: groqReq, tok: groqTok, samples: tokSamples, sum: tokSum } }, null, 1), 'counters')
+        .catch((e) => { checksDirty = true; console.warn('[check] counters: ' + e.message); });
     }
+    for (const day of Array.from(dirty.keys())) {
+      dirty.delete(day);
+      const obj = {};
+      for (const [id, rec] of map) if (rec.d === day) obj[id] = rec;
+      try {
+        // merge: لو حد تاني كتب نفس اليوم في نفس اللحظة، بنكتب الاتحاد مش نسختنا فوقه
+        const res = await store.ghPutFile('articles/' + day + '.json', JSON.stringify(obj), undefined, { merge: true });
+        if (res && res.merged && res.text) {
+          try {
+            const mergedObj = JSON.parse(res.text);
+            for (const id of Object.keys(mergedObj)) {
+              const cur = map.get(id);
+              const next = mergedObj[id];
+              if (!cur || Number((next && next.at) || 0) > Number((cur && cur.at) || 0)) map.set(id, next);
+            }
+          } catch (e) { console.warn('[articles] دمج: ' + e.message); }
+        }
+      } catch (e) {
+        console.warn('[articles] حفظ ' + day + ' فشل: ' + e.message);
+        dirty.set(day, true);
+      }
+    }
+  } finally {
+    flushing = false;
+    // لو لسه فيه حاجة متسخة اتكتبت أثناء الفلاش، نسلّح المؤقت تاني بدل ما نستنى حدث خارجي
+    if (dirty.size || checksDirty) { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 15000); }
   }
 }
 
