@@ -9,6 +9,16 @@ const CODE_TOKEN = process.env.CODE_TOKEN || process.env.STATE_TOKEN || '';
 const CODE_BRANCH = process.env.CODE_BRANCH || 'main';
 const DRY = String(process.env.CODE_PUBLISH_DRY || '') === '1';
 const RAW = 'https://raw.githubusercontent.com/' + CODE_REPO + '/' + CODE_BRANCH + '/archive';
+// 23 ديسمبر: حصة Vercel (100 نشر في اليوم على مستوى الحساب كله) كانت بتخلص من
+// كوميتات الأرشيف كل 10 دقايق. الكوميت نفسه هو النشر — القارئ على Vercel بيقرا
+// raw من الريبو، مش من النشر — فالنشر اللي بيتعمل على كل كوميت بيتحرق على الفاضي.
+// فبقينا بنجمّع الكوميتات كل PUBLISH_MINUTES. اللي بينزل فورًا استثناء:
+// تصحيح محرر (تاريخ كوميت editorial.json أحدث من آخر كوميت أرشيف) وتغيير في
+// اللوحة بيغيّر site.json. أي قومة جديدة مش استثناء: بنقرا آخر كوميت أرشيف من
+// head فالحصة بتكمل زي ما هي بعد أي restart.
+const PUB_MIN = Number(process.env.PUBLISH_MINUTES || 30);
+const PUB_MS = Math.max(0, PUB_MIN) * 60000;
+let lastCommitAt = 0;
 // صفحات التعديل المحرر بتعيش في editorial.json، مش في ملف اليوم.
 let EDITORIAL = {};
 try { EDITORIAL = require('./editorial.json'); } catch (e) { EDITORIAL = {}; }
@@ -108,21 +118,40 @@ async function publish(data, opts) {
     const want = f && f.sha;
     if (want && want !== existing.get('archive/' + n + '.json')) { extra.add(n); shaChanged.push(n); }
   }
+  // آخر كوميت أرشيف بناخده من head نفسه مش من ذاكرة العملية: على Vercel كل نداء
+  // عملية جديدة، وعلى Render المجاني العملية بتقوم وتنام. من غير كده الـrestart
+  // كان هيفتح الباب لكوميت في أول دورة بعد كل قومة.
+  if (!lastCommitAt) {
+    const hm = String((head.commit && head.commit.message) || '');
+    const hat = Date.parse((head.commit && head.commit.author && head.commit.author.date) || '') || 0;
+    if (/^archive /.test(hm) && hat) lastCommitAt = hat;
+  }
   // تريجر تالت: editorial.json نفسه (٢٢ ديسمبر).
   // التصحيح بيتطبق في ذاكرة المحرك لما بيكتب ملف اليوم، ومش مضمون إن الملف ده
   // يتكتب في نفس الدورة — فبصمة اليوم ممكن تفضل زي ما هي والصفحة تفضل بنصها القديم.
-  // فبنقارن بصمة editorial.json في ريبو الكود كل دورة، وأول ما تتغير
-  // بنعيد نشر كل يوم فيه صفحة معدّلة.
+  // فبنقارن بصمة editorial.json في ريبو الكود، وأول ما تتغير بنعيد نشر كل يوم
+  // فيه صفحة معدّلة.
+  // أول مرة في العملية بنسجّل البصمة الحالية كأساس مش كتغيير (على Vercel كل نداء
+  // عملية جديدة)، والتغيير اللي بيحصل والعمية نايمة بيتلقط من تواريخ الكوميت.
   const edSha = existing.get('editorial.json');
   let edDays = [];
-  if (edSha && edSha !== lastEditorialSha) {
+  const edShaChanged = Boolean(edSha && lastEditorialSha && edSha !== lastEditorialSha);
+  if (edSha) lastEditorialSha = edSha;
+  let edCommitAt = 0;
+  if (!edShaChanged && lastCommitAt) {
+    try {
+      const edc = await api('/repos/' + CODE_REPO + '/commits?path=editorial.json&per_page=1');
+      edCommitAt = Date.parse((edc && edc[0] && edc[0].commit && edc[0].commit.author && edc[0].commit.author.date) || '') || 0;
+    } catch (e) { console.warn('[publish] editorial date: ' + e.message); }
+  }
+  const edFresh = Boolean(edCommitAt && lastCommitAt && edCommitAt > lastCommitAt);
+  if (edShaChanged || edFresh) {
     for (const id of Object.keys(EDITORIAL || {})) {
       const d = String(prevIndex[id] || '');
       if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d !== srcDay) extra.add(d);
     }
     edDays = [...extra];
-    lastEditorialSha = edSha;
-    if (edDays.length) console.log('[publish] editorial sha changed: republishing ' + edDays.length + ' day(s)');
+    if (edDays.length) console.log('[publish] editorial changed: republishing ' + edDays.length + ' day(s)');
   }
   const publishedDays = [];
   for (const d of extra) {
@@ -139,7 +168,20 @@ async function publish(data, opts) {
 
   const changed = Object.keys(files).filter((p) => existing.get(p) !== blobSha(files[p]));
   if (!changed.length) return { skipped: 'no change', srcDay, editorialDays: edDays.length, head: head.sha };
-  if (DRY) return { dry: true, wouldChange: changed, head: head.sha };
+
+  // الحالات اللي مبتستناش الحصة: تصحيح محرر (فوق)، وتغيير في اللوحة بيغيّر
+  // site.json (إخفاء صفحة أو عنصر، التصميم، الأقسام). extraDays لوحده مش تريجر:
+  // editorialApplied بيرجّع آخر 20 تصحيح كل دورة، فكان هيلغي الحصة تمامًا لساعات.
+  const forced = Boolean(edShaChanged || edFresh || changed.indexOf('archive/site.json') !== -1);
+  if (!forced && PUB_MS > 0 && lastCommitAt && Date.now() - lastCommitAt < PUB_MS) {
+    return {
+      skipped: 'throttled', srcDay,
+      wouldChange: changed.length,
+      sinceMin: Math.round((Date.now() - lastCommitAt) / 60000),
+      nextInMin: Math.ceil((PUB_MS - (Date.now() - lastCommitAt)) / 60000),
+    };
+  }
+  if (DRY) return { dry: true, wouldChange: changed, head: head.sha, forced };
 
   const entries = [];
   for (const p of changed) {
@@ -161,6 +203,7 @@ async function publish(data, opts) {
     method: 'PATCH',
     body: JSON.stringify({ sha: commit.sha }),
   });
+  lastCommitAt = Date.now();
   return { commit: commit.sha, changed, srcDay, editorialDays: edDays.length, days: publishedDays.length, daysChanged: changed.filter((x) => /^archive\/\d{4}-\d{2}-\d{2}\.json$/.test(x)).length, shaChanged: shaChanged.length, shaDays: shaChanged.slice(0, 5) };
 }
 
