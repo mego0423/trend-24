@@ -55,21 +55,39 @@ function publicConfig() {
 async function publish(data, opts) {
   if (!CODE_TOKEN) return { skipped: 'no token' };
   const day = dayKey();
-  const todayFile = await store.ghGetFile('articles/' + day + '.json');
-  if (!todayFile || !todayFile.text) return { skipped: 'no archive for ' + day };
+  let todayFile = await store.ghGetFile('articles/' + day + '.json');
+  // نص الليل (٢٣ ديسمبر): ملف النهاردة ممكن يبقى لسه مش موجود، لأن المحرك لسه
+  // ما كتبش أول صفحة بعد منتصف الليل. زمان كنا بنوقف الدورة كلها ساعتها،
+  // فالأرشيف والفيد يتجمدوا لحد ما المحرك يرجع. دلوقت بننشر آخر يوم موجود.
+  let srcDay = day;
+  if (!todayFile || !todayFile.text) {
+    let latest = '';
+    try {
+      const list = (store.ghList ? await store.ghList('articles') : []) || [];
+      for (const f of list) {
+        const n = String(typeof f === 'string' ? f : f.name || '').replace(/\.json$/, '');
+        if (/^\d{4}-\d{2}-\d{2}$/.test(n) && n > latest) latest = n;
+      }
+    } catch (e) { console.warn('[publish] list: ' + e.message); }
+    if (!latest) return { skipped: 'no archive for ' + day + ' and no earlier day' };
+    srcDay = latest;
+    todayFile = await store.ghGetFile('articles/' + srcDay + '.json');
+    if (!todayFile || !todayFile.text) return { skipped: 'no archive for ' + srcDay };
+    console.log('[publish] no file for ' + day + ' yet - publishing ' + srcDay + ' instead');
+  }
   const today = todayFile.text;
   const ids = Object.keys(JSON.parse(today));
 
   const prevIndex = (await rawJson('index.json')) || {};
   const index = Object.assign({}, prevIndex);
-  for (const id of ids) index[id] = day;
+  for (const id of ids) index[id] = srcDay;
 
   const head = await api('/repos/' + CODE_REPO + '/commits/' + CODE_BRANCH);
   const tree = await api('/repos/' + CODE_REPO + '/git/trees/' + head.commit.tree.sha + '?recursive=1');
   const existing = new Map((tree.tree || []).map((x) => [x.path, x.sha]));
 
   const files = {};
-  files['archive/' + day + '.json'] = today;
+  files['archive/' + srcDay + '.json'] = today;
   // أي يوم اتغير (تعديل محرر على صفحة قديمة مثلاً) لازم يتنشر هو كمان،
   // مش يوم النهاردة بس. من غير كده الصفحة القديمة تفضل بنصها القديم على Vercel.
   const extra = new Set((opts && opts.extraDays) || []);
@@ -85,7 +103,7 @@ async function publish(data, opts) {
   }
   for (const f of listed || []) {
     const n = String(typeof f === 'string' ? f : f.name || '').replace(/\.json$/, '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(n) || n === day) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(n) || n === srcDay) continue;
     if (opts && opts.full) { extra.add(n); continue; }
     const want = f && f.sha;
     if (want && want !== existing.get('archive/' + n + '.json')) { extra.add(n); shaChanged.push(n); }
@@ -100,7 +118,7 @@ async function publish(data, opts) {
   if (edSha && edSha !== lastEditorialSha) {
     for (const id of Object.keys(EDITORIAL || {})) {
       const d = String(prevIndex[id] || '');
-      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d !== day) extra.add(d);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d !== srcDay) extra.add(d);
     }
     edDays = [...extra];
     lastEditorialSha = edSha;
@@ -108,7 +126,7 @@ async function publish(data, opts) {
   }
   const publishedDays = [];
   for (const d of extra) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d)) || d === day) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d)) || d === srcDay) continue;
     try {
       const got = await store.ghGetFile('articles/' + d + '.json');
       if (got && got.text) { files['archive/' + d + '.json'] = got.text; publishedDays.push(d); }
@@ -120,7 +138,7 @@ async function publish(data, opts) {
   if (data) files['archive/feed.json'] = JSON.stringify(data);
 
   const changed = Object.keys(files).filter((p) => existing.get(p) !== blobSha(files[p]));
-  if (!changed.length) return { skipped: 'no change', editorialDays: edDays.length, head: head.sha };
+  if (!changed.length) return { skipped: 'no change', srcDay, editorialDays: edDays.length, head: head.sha };
   if (DRY) return { dry: true, wouldChange: changed, head: head.sha };
 
   const entries = [];
@@ -143,7 +161,7 @@ async function publish(data, opts) {
     method: 'PATCH',
     body: JSON.stringify({ sha: commit.sha }),
   });
-  return { commit: commit.sha, changed, editorialDays: edDays.length, days: publishedDays.length, daysChanged: changed.filter((x) => /^archive\/\d{4}-\d{2}-\d{2}\.json$/.test(x)).length, shaChanged: shaChanged.length, shaDays: shaChanged.slice(0, 5) };
+  return { commit: commit.sha, changed, srcDay, editorialDays: edDays.length, days: publishedDays.length, daysChanged: changed.filter((x) => /^archive\/\d{4}-\d{2}-\d{2}\.json$/.test(x)).length, shaChanged: shaChanged.length, shaDays: shaChanged.slice(0, 5) };
 }
 
 module.exports = { publish, publicConfig };
