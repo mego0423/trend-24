@@ -88,23 +88,63 @@ async function ghGetFile(p) {
   return { text: Buffer.from(String(j.content || '').replace(/\n/g, ''), 'base64').toString('utf8'), sha: j.sha };
 }
 
-async function ghPutFile(p, text, message) {
+// دمج سجلات يوم واحد عند تعارض الكتابة (٢٣ ديسمبر): اتحاد بالـid، والأحدث at بيفوز.
+// من غير الدمج، إعادة المحاولة كانت هتكتب نسختنا فوق نسخة الكاتب التاني وتلغي
+// تصحيح محرر اتعمل في نفس اللحظة.
+function mergeRecordJson(oursText, theirsText) {
+  const parse = (t) => { try { const o = JSON.parse(t); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch (e) { return null; } };
+  const ours = parse(oursText);
+  const theirs = parse(theirsText);
+  if (!ours || !theirs) return null;
+  const out = Object.assign({}, theirs);
+  for (const id of Object.keys(ours)) {
+    const mine = ours[id];
+    const other = out[id];
+    if (!other) { out[id] = mine; continue; }
+    const a = Number((mine && mine.at) || 0);
+    const b = Number((other && other.at) || 0);
+    if (a >= b) out[id] = mine;
+  }
+  return JSON.stringify(out);
+}
+
+async function ghPutFile(p, text, message, opts) {
   if (!ghReady()) throw new Error('github: مش متظبط');
   if (!fileShas.has(p)) {
     try { await ghGetFile(p); } catch {}
   }
-  const body = { message: message || ('articles ' + new Date().toISOString()), content: Buffer.from(text).toString('base64'), branch: GH.branch };
-  const sha = fileShas.get(p);
-  if (sha) body.sha = sha;
-  const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + p, {
-    method: 'PUT',
-    headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24', 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!r.ok) throw new Error('github put ' + r.status + ' ' + (await r.text()).slice(0, 120));
-  const j = await r.json();
-  if (j && j.content && j.content.sha) fileShas.set(p, j.content.sha);
-  return true;
+  let out = String(text);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const body = { message: message || ('articles ' + new Date().toISOString()), content: Buffer.from(out).toString('base64'), branch: GH.branch };
+    const sha = fileShas.get(p);
+    if (sha) body.sha = sha;
+    const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + p, {
+      method: 'PUT',
+      headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      if (j && j.content && j.content.sha) fileShas.set(p, j.content.sha);
+      return { ok: true, text: out, merged: attempt > 0 };
+    }
+    const errText = (await r.text()).slice(0, 200);
+    // 409 = حد تاني كتب الملف بعد آخر قراءة عندنا. بنقرا البصمة الحالية، بندمج
+    // (لو الكاتب طلب دمج سجلات)، بنستنى شوية عشوائي، وبنحاول مرة واحدة بس.
+    if (r.status === 409 && attempt === 0) {
+      let remote = null;
+      try { remote = await ghGetFile(p); } catch (e) { console.warn('[gh] re-read ' + p + ': ' + e.message); }
+      console.warn('[gh] 409 ' + p + ': كنا بنكتب على ' + (sha || '(جديد)') + ' والملف بقى على ' + ((remote && remote.sha) || '؟') + ' — محاولة تانية' + (opts && opts.merge ? ' بعد الدمج' : ''));
+      if (opts && opts.merge && remote && remote.text) {
+        const merged = mergeRecordJson(out, remote.text);
+        if (merged) out = merged;
+      }
+      await new Promise((res) => setTimeout(res, 150 + Math.floor(Math.random() * 250)));
+      continue;
+    }
+    throw new Error('github put ' + r.status + ' ' + errText);
+  }
+  throw new Error('github put 409 مرتين: ' + p);
 }
 
 function schedulePush() {

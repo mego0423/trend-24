@@ -591,7 +591,7 @@ async function applyEditorial() {
       rec2.x = want; rec2.v = PROMPT_VERSION; rec2.alt = 0; rec2.editedAt = Date.now();
       obj[id] = rec2;
       try {
-        await store.ghPutFile('articles/' + day + '.json', JSON.stringify(obj));
+        await store.ghPutFile('articles/' + day + '.json', JSON.stringify(obj), undefined, { merge: true });
         editorialApplied.push({ id, day, at: Date.now() });
         while (editorialApplied.length > 20) editorialApplied.shift();
         if (day === dayKey()) map.set(id, rec2);
@@ -660,7 +660,18 @@ async function flush() {
     const obj = {};
     for (const [id, rec] of map) if (rec.d === day) obj[id] = rec;
     try {
-      await store.ghPutFile('articles/' + day + '.json', JSON.stringify(obj));
+      // merge: لو حد تاني كتب نفس اليوم في نفس اللحظة، بنكتب الاتحاد مش نسختنا فوقه
+      const res = await store.ghPutFile('articles/' + day + '.json', JSON.stringify(obj), undefined, { merge: true });
+      if (res && res.merged && res.text) {
+        try {
+          const mergedObj = JSON.parse(res.text);
+          for (const id of Object.keys(mergedObj)) {
+            const cur = map.get(id);
+            const next = mergedObj[id];
+            if (!cur || Number((next && next.at) || 0) > Number((cur && cur.at) || 0)) map.set(id, next);
+          }
+        } catch (e) { console.warn('[articles] دمج: ' + e.message); }
+      }
     } catch (e) {
       console.warn('[articles] حفظ ' + day + ' فشل: ' + e.message);
       dirty.set(day, true);
