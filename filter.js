@@ -27,7 +27,17 @@ function normalize(s) {
     .toLowerCase();
 }
 
-const hardRe = HARD.map((w) => new RegExp(escapeRe(normalize(w)).replace(/\s+/g, '\\s+'), 'u'));
+// الكلمات الصريحة كانت بتتقارن كجزء من أي كلمة، فـ"بورنموث" كانت بتحسب "بورن"
+// و"ماريسكس" كانت بتحسب "سكس" — صفحات مباريات عادية بتختفي (٢٣ ديسمبر).
+// دلوقت: حدود كلمة من الشمال، وسياق عربي مسموح بعده (ه/ة/ي/ات/ين/ون) عشان
+// الصيغ المشتقة تفضل متغطية، واللاتيني بيفضل بادئة عشان porn تغطي pornography.
+const AR_SUFFIX = '(?:[هةي]|ات|ين|ون)?';
+function hardPattern(w) {
+  const base = escapeRe(normalize(w)).replace(/\s+/g, '\\s+');
+  const arabic = /[\u0600-\u06FF]/.test(base);
+  return new RegExp('(?<![\\p{L}\\p{N}])' + base + (arabic ? AR_SUFFIX : '') + '(?![\\p{L}\\p{N}])', 'u');
+}
+const hardRe = HARD.map(hardPattern);
 const wordRe = WORDS.map((w) => new RegExp('(?<![\\p{L}\\p{N}])' + escapeRe(normalize(w)) + '(?![\\p{L}\\p{N}])', 'u'));
 
 function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
