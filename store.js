@@ -49,17 +49,43 @@ async function ghGet() {
   return Buffer.from(String(j.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
 }
 
+// عدّاد تعارضات الكتابة (٢٣ ديسمبر): بيتعرض في /health، عشان اللي بره المحرك
+// (مش اللي قاعد على الكونسول) يقدر يشوف مين الكاتب التاني. total من آخر قومة،
+// و last فيه المسار والوقت والبصمتين.
+const ghConflicts = { total: 0, last: null };
+function noteConflict(p, mine, theirs) {
+  ghConflicts.total++;
+  ghConflicts.last = { path: String(p || ''), at: Date.now(), mine: String(mine || ''), theirs: String(theirs || '') };
+}
+
 async function ghPut(json) {
-  const body = { message: 'config ' + new Date().toISOString(), content: Buffer.from(json).toString('base64'), branch: GH.branch };
-  if (ghSha) body.sha = ghSha;
-  const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + GH.path, {
-    method: 'PUT',
-    headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24', 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!r.ok) throw new Error('github put ' + r.status + ' ' + (await r.text()).slice(0, 120));
-  const j = await r.json();
-  if (j && j.content) ghSha = j.content.sha;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const body = { message: 'config ' + new Date().toISOString(), content: Buffer.from(json).toString('base64'), branch: GH.branch };
+    if (ghSha) body.sha = ghSha;
+    const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + GH.path, {
+      method: 'PUT',
+      headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      if (j && j.content) ghSha = j.content.sha;
+      return true;
+    }
+    const errText = (await r.text()).slice(0, 200);
+    // نفس علاج ghPutFile، من غير دمج: config.json كائن واحد مش خريطة سجلات
+    if (r.status === 409 && attempt === 0) {
+      const mine = ghSha;
+      try { await ghGet(); } catch (e) { console.warn('[gh] re-read ' + GH.path + ': ' + e.message); }
+      noteConflict(GH.path, mine, ghSha);
+      console.warn('[gh] 409 ' + GH.path + ': كنا بنكتب على ' + (mine || '(جديد)') + ' والملف بقى على ' + (ghSha || '؟') + ' — محاولة تانية');
+      await new Promise((res) => setTimeout(res, 150 + Math.floor(Math.random() * 250)));
+      continue;
+    }
+    if (r.status === 409) noteConflict(GH.path, ghSha, '(409 تاني)');
+    throw new Error('github put ' + r.status + ' ' + errText);
+  }
+  throw new Error('github put 409 مرتين: ' + GH.path);
 }
 
 // ---------- قراءة/كتابة أي ملف في نفس الريبو (أرشيف صفحات الأخبار) ----------
@@ -134,6 +160,7 @@ async function ghPutFile(p, text, message, opts) {
     if (r.status === 409 && attempt === 0) {
       let remote = null;
       try { remote = await ghGetFile(p); } catch (e) { console.warn('[gh] re-read ' + p + ': ' + e.message); }
+      noteConflict(p, sha, remote && remote.sha);
       console.warn('[gh] 409 ' + p + ': كنا بنكتب على ' + (sha || '(جديد)') + ' والملف بقى على ' + ((remote && remote.sha) || '؟') + ' — محاولة تانية' + (opts && opts.merge ? ' بعد الدمج' : ''));
       if (opts && opts.merge && remote && remote.text) {
         const merged = mergeRecordJson(out, remote.text);
@@ -142,6 +169,7 @@ async function ghPutFile(p, text, message, opts) {
       await new Promise((res) => setTimeout(res, 150 + Math.floor(Math.random() * 250)));
       continue;
     }
+    if (r.status === 409) noteConflict(p, sha, '(409 تاني)');
     throw new Error('github put ' + r.status + ' ' + errText);
   }
   throw new Error('github put 409 مرتين: ' + p);
@@ -277,4 +305,4 @@ async function flushNow() {
   return true;
 }
 
-module.exports = { load, save, ensurePassword, verify, setPassword, makeSession, validSession, csrf, hydrate, durable, DIR, FILE, ghList, ghGetFile, ghPutFile, flushNow };
+module.exports = { load, save, ensurePassword, verify, setPassword, makeSession, validSession, csrf, hydrate, durable, DIR, FILE, ghList, ghGetFile, ghGet, ghPutFile, ghPut, flushNow, conflicts: () => ({ total: ghConflicts.total, last: ghConflicts.last }) };

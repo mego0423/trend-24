@@ -143,6 +143,7 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         ready: !!state.data,
         state: store.durable(),
+        conflicts: store.conflicts ? store.conflicts() : null,
         updatedAt: state.data ? state.data.updatedAt : null,
         ageSeconds: state.at ? Math.round((Date.now() - state.at) / 1000) : null,
         error: state.error,

@@ -125,6 +125,16 @@ async function publish(data, opts) {
     const hm = String((head.commit && head.commit.message) || '');
     const hat = Date.parse((head.commit && head.commit.author && head.commit.author.date) || '') || 0;
     if (/^archive /.test(hm) && hat) lastCommitAt = hat;
+    else {
+      // ٢٣ ديسمبر: بعد أي deploy آخر كوميت على main بيبقى كوميت كود، مش أرشيف.
+      // زمان كنا بنفضل من غير بصمة، فأول دورة بعد كل deploy كانت بتعمل كوميت
+      // زيادة. دلوقت بنسأل عن آخر كوميت لمس archive/ تحديدًا.
+      try {
+        const ac = await api('/repos/' + CODE_REPO + '/commits?path=archive&per_page=1');
+        const at = Date.parse((ac && ac[0] && ac[0].commit && ac[0].commit.author && ac[0].commit.author.date) || '') || 0;
+        if (at) lastCommitAt = at;
+      } catch (e) { console.warn('[publish] archive date: ' + e.message); }
+    }
   }
   // تريجر تالت: editorial.json نفسه (٢٢ ديسمبر).
   // التصحيح بيتطبق في ذاكرة المحرك لما بيكتب ملف اليوم، ومش مضمون إن الملف ده
