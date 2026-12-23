@@ -17,6 +17,8 @@ const RAW = 'https://raw.githubusercontent.com/' + CODE_REPO + '/' + CODE_BRANCH
 // اللوحة بيغيّر site.json. أي قومة جديدة مش استثناء: بنقرا آخر كوميت أرشيف من
 // head فالحصة بتكمل زي ما هي بعد أي restart.
 const PUB_MIN = Number(process.env.PUBLISH_MINUTES || 30);
+// مدة الانتظار قبل إعادة قراءة ملف اليوم عند تصحيح محرر (بتتظبط في الاختبارات)
+const ED_WAIT_MS = Number(process.env.PUBLISH_ED_WAIT_MS === undefined ? 25000 : process.env.PUBLISH_ED_WAIT_MS);
 const PUB_MS = Math.max(0, PUB_MIN) * 60000;
 let lastCommitAt = 0;
 // صفحات التعديل المحرر بتعيش في editorial.json، مش في ملف اليوم.
@@ -85,7 +87,7 @@ async function publish(data, opts) {
     if (!todayFile || !todayFile.text) return { skipped: 'no archive for ' + srcDay };
     console.log('[publish] no file for ' + day + ' yet - publishing ' + srcDay + ' instead');
   }
-  const today = todayFile.text;
+  let today = todayFile.text;
   const ids = Object.keys(JSON.parse(today));
 
   const prevIndex = (await rawJson('index.json')) || {};
@@ -156,6 +158,20 @@ async function publish(data, opts) {
   }
   const edFresh = Boolean(edCommitAt && lastCommitAt && edCommitAt > lastCommitAt);
   if (edShaChanged || edFresh) {
+    // ٢٣ ديسمبر: التصحيح بيتطبق في المحرك قبل النشر في نفس الدورة (engine.js:116)،
+    // لكن ملف اليوم بيتحفظ بحفظ مؤجل ١٥ ثانية، فأول كوميت بعد التصحيح ممكن يطلع
+    // بالنص القديم واللي بعده بعد ٣٠ دقيقة — ده حصل فعلاً: ٥٢ دقيقة تأخير.
+    // فبنستنى شوية ونقرا ملف اليوم تاني قبل ما نبني الكوميت.
+    if (ED_WAIT_MS > 0) await new Promise((r) => setTimeout(r, ED_WAIT_MS));
+    try {
+      const fresh = await store.ghGetFile('articles/' + srcDay + '.json');
+      if (fresh && fresh.text && fresh.text !== today) {
+        today = fresh.text;
+        files['archive/' + srcDay + '.json'] = today;
+        for (const id of Object.keys(JSON.parse(today))) index[id] = srcDay;
+        console.log('[publish] editorial: ملف اليوم اتحدّث قبل النشر');
+      }
+    } catch (e) { console.warn('[publish] re-read day: ' + e.message); }
     for (const id of Object.keys(EDITORIAL || {})) {
       const d = String(prevIndex[id] || '');
       if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d !== srcDay) extra.add(d);
