@@ -124,9 +124,27 @@ function nameForSource(src, url) {
   }
   return n;
 }
+// كلمة من عنوان الترند موجودة في عنوان المقال؟ (٢٣ ديسمبر)
+// ده تفضيل في الاختيار، مش شرط: لو مفيش مقال مطابق بنرجع للترتيب القديم بالظبط،
+// فمفيش صف بيتشال ومفيش طلب شبكة زيادة.
+const TREND_STOP = new Set(['اليوم', 'النهاردة', 'برنامج', 'مباراة', 'ضد', 'في', 'من', 'على', 'عن', 'مع', 'الى', 'إلى', 'كأس', 'دوري', 'خبر', 'أخبار', 'بعد', 'قبل', 'حول', 'بين', 'الذي', 'التي', 'هذا', 'هذه']);
+function trendNorm(s) {
+  return String(s || '')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/[^\u0600-\u06FF0-9A-Za-z\u00C0-\u024F\s]/g, ' ')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function trendWordIn(articleTitle, trendTitle) {
+  const tw = String(trendTitle || '').split(/[\s،.,:;؟!()"'«»\-–]+/).map(trendNorm).filter((w) => w.length >= 3 && !TREND_STOP.has(w));
+  if (!tw.length) return false;
+  const at = trendNorm(articleTitle);
+  return tw.some((w) => at.includes(w));
+}
+
 // حقول الصف اللي بتتنسب للمقال: اللينك والاسم بيتحسبوا مرة واحدة من نفس المقال
 function trendAnchorFields(news, title) {
-  const anchor = anchorOfNews(news);
+  const anchor = anchorOfNews(news, title);
   const source = anchor ? nameForSource(anchor.source, anchor.url) : '';
   return {
     url: (anchor && anchor.url) || 'https://www.google.com/search?q=' + encodeURIComponent(String(title || '')),
@@ -142,11 +160,16 @@ function arabicOnlyTrend(it) {
   if (!news.length) return it; // مفيش أخبار أصلًا: سلوكه زي ما هو
   const ar = news.filter((n) => /[\u0600-\u06FF]/.test(String((n && n.title) || '')));
   if (!ar.length) return null;
-  // مصدر متثبت من الأول ما بيتغيرش: بنختار نفس المصدر لو لسه موجود في الأخبار العربية
+  // مصدر متثبت من الأول ما بيتغيرش: بنختار نفس المصدر لو لسه موجود في الأخبار العربية.
+  // ٢٣ ديسمبر: بس لو عنوانه فيه كلمة من الترند. لو مش فيه وواحد تاني فيه،
+  // بناخد المطابق — الصف بيفضل زي ما هو، اللي بيتغير هو المقال اللي بيتنسب له.
   const keep = String(it.source || '').trim();
   const same = keep ? ar.find((n) => String((n && n.source) || '').trim() === keep) : null;
-  const fields = same
-    ? { url: same.url, source: same.source, anchor: { title: same.title, url: same.url, source: same.source } }
+  const matching = ar.filter((n) => trendWordIn(n && n.title, it.title));
+  const matchPick = matching.find((n) => !isGoogleLink(n.url)) || matching[0] || null;
+  const chosen = (same && trendWordIn(same.title, it.title)) ? same : (matchPick || same);
+  const fields = chosen
+    ? { url: chosen.url, source: chosen.source, anchor: { title: chosen.title, url: chosen.url, source: chosen.source } }
     : trendAnchorFields(ar, it.title);
   return Object.assign({}, it, {
     news: ar.slice(0, 3),
@@ -156,12 +179,18 @@ function arabicOnlyTrend(it) {
   });
 }
 
-function anchorOfNews(news) {
+function anchorOfNews(news, trendTitle) {
   const list = (news || []).filter((n) => n && n.title && n.url);
   if (!list.length) return null;
   const notGoogle = list.filter((n) => !isGoogleLink(n.url));
   const pool = notGoogle.length ? notGoogle : list;
-  return pool.find((n) => n.source) || pool[0];
+  const pick = (arr) => arr.find((n) => n.source) || arr[0] || null;
+  // تفضيل مقال عنوانه فيه كلمة من الترند؛ مفيش مطابق = الترتيب القديم زي ما هو
+  if (trendTitle) {
+    const matching = pool.filter((n) => trendWordIn(n.title, trendTitle));
+    if (matching.length) return pick(matching);
+  }
+  return pick(pool);
 }
 
 // ---------- Google Trends ----------
@@ -648,4 +677,4 @@ async function collect() {
   };
 }
 
-module.exports = { collect, ARAB, WORLD, NEWS_SOURCES, __wikiTop: wikiTop, __wikiThumbs: wikiThumbs, __wikiThumbOne: wikiThumbOne, __anchorOfNews: anchorOfNews, __nameForSource: nameForSource, __trendAnchorFields: trendAnchorFields };
+module.exports = { collect, ARAB, WORLD, NEWS_SOURCES, __wikiTop: wikiTop, __wikiThumbs: wikiThumbs, __wikiThumbOne: wikiThumbOne, __anchorOfNews: anchorOfNews, __nameForSource: nameForSource, __trendAnchorFields: trendAnchorFields, __arabicOnlyTrend: arabicOnlyTrend, __trendWordIn: trendWordIn };
