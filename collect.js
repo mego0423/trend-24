@@ -211,7 +211,13 @@ function trendAnchorFields(news, title) {
 // بدل ما يتنشر بمصدر أجنبي أو بعنوان مش عربي.
 function arabicOnlyTrend(it) {
   const news = (it && it.news) || [];
-  if (!news.length) return it; // مفيش أخبار أصلًا: سلوكه زي ما هو
+  // ٢٤ ديسمبر: ترند بدون أي خبر كان بيعدي زي ما هو، فظهر في مصر عنوان روسي
+  // («погода завтра») بلينك بحث جوجل ومصدر فاضي. القاعدة: مفيش أنكور عربي
+  // ومفيش مصدر = مايتنشرش، حتى لو مفيش أخبار أصلًا.
+  if (!news.length) {
+    const arTitle = /[\u0600-\u06FF]/.test(String(it.title || ''));
+    return arTitle && String(it.source || '').trim() ? it : null;
+  }
   const ar = news.filter((n) => /[\u0600-\u06FF]/.test(String((n && n.title) || '')));
   if (!ar.length) return null;
   // مصدر متثبت من الأول ما بيتغيرش: بنختار نفس المصدر لو لسه موجود في الأخبار العربية.
