@@ -41,6 +41,42 @@ try { EDITORIAL = require('./editorial.json'); } catch (e) { EDITORIAL = {}; }
 // for the next cycle instead of holding the archive load open.
 const EDITORIAL_MAX_MS = Math.max(2000, Number(process.env.EDITORIAL_MAX_MS || 120000));
 
+// 24 Dec: editorial.json is edited on main several times a day, and the copy inside
+// the container is frozen at build time. Without this, every editorial change needs a
+// manual deploy, and each deploy eats the Vercel quota that the site's own publishing
+// depends on. Re-read it at most every 5 minutes, with a hard timeout, and never let a
+// failed fetch break the archive load.
+const EDITORIAL_REFRESH_MS = Math.max(60000, Number(process.env.EDITORIAL_REFRESH_MS || 300000));
+const EDITORIAL_RAW = 'https://raw.githubusercontent.com/mego0423/trend-24/main/editorial.json';
+let editorialFetchedAt = 0;
+let editorialFetching = null;
+async function refreshEditorial() {
+  if (Date.now() - editorialFetchedAt < EDITORIAL_REFRESH_MS) return false;
+  if (editorialFetching) return editorialFetching;
+  editorialFetchedAt = Date.now();
+  editorialFetching = (async () => {
+    try {
+      const r = await fetch(EDITORIAL_RAW + '?v=' + Math.floor(Date.now() / 60000), {
+        headers: { 'user-agent': 'trend-24' },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) return false;
+      const j = await r.json();
+      if (!j || typeof j !== 'object' || Array.isArray(j)) return false;
+      const n = Object.keys(j).length;
+      if (!n) return false;
+      EDITORIAL = j;
+      return true;
+    } catch (e) {
+      console.warn('[editorial] سحب editorial.json فشل: ' + String((e && e.message) || e));
+      return false;
+    } finally {
+      editorialFetching = null;
+    }
+  })();
+  return editorialFetching;
+}
+
 const SYS = [
   'انت محرر أخبار مصري في موقع ترند ٢٤، وبتكتب لجمهور مصري على السوشيال ميديا.',
   'اكتب ملخص للخبر من ٣ لـ ٤ جمل بالمصري العادي: زي ما حد بيحكي لصاحبه، مش فصحى جرنال ومش عامية زيادة.',
@@ -559,6 +595,8 @@ let editorialBusy = null;
 async function applyEditorial() {
   if (editorialBusy) return editorialBusy;
   editorialBusy = (async () => {
+    // بنسحب أحدث نسخة الأول (مرة كل ٥ دقايق بالكتير)، والفشل مش بيوقف حاجة
+    try { await refreshEditorial(); } catch (e) {}
     let applied = 0;
     const startedAt = Date.now();
     for (const [id, text] of Object.entries(EDITORIAL)) {
