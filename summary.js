@@ -368,8 +368,9 @@ function cycleCap() {
     const cyclesLeft = Math.max(1, Math.ceil(minutesLeftToday() / REFRESH_MIN));
     cap = Math.max(1, Math.min(PER_CYCLE_MAX, Math.floor(groqItemsLeft() / cyclesLeft)));
   }
-  // ٢٤ ديسمبر: لو الدورة الأخيرة ضربت حد، بنصغّر الدورة بدل ما نوقفها
-  if (limitStrikes > 0) cap = Math.max(1, Math.floor(cap / (limitStrikes + 1)));
+  // ٢٤ ديسمبر: لو الدورة الأخيرة ضربت حد، بنصغّر الدورة بدل ما نوقفها.
+  // بحد أدنى ٤: التصغير لـ١ كان بيحوّل الدورة لعنصر واحد وبيبطّأ النشر لخمسة في الساعة.
+  if (limitStrikes > 0) cap = Math.max(4, Math.floor(cap / (limitStrikes + 1)));
   return cap;
 }
 function groqBudget() {
@@ -1308,6 +1309,8 @@ async function pump() {
       }
       stats.done++;
       written++;
+      // أي عنصر بيعدّي معناه إن فيه محرك شغال: نرجع السقف لحاله
+      limitStrikes = 0;
       checksDirty = true; // كمان عشان ميزانية Groq تتحفظ مع العدادات
       stats.queued = queue.length;
     }
