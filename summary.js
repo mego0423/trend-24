@@ -172,6 +172,7 @@ function userMsg(it) {
   if (ex) parts.push('التفاصيل: ' + ex);
   if (it.body) parts.push('نص من المصدر: ' + String(it.body).slice(0, 1100));
   if (it.source) parts.push('المصدر: ' + it.source);
+  if (it.__relStrict) parts.push('ممنوع تماماً أي كلمة وقت نسبي في الرد: ممنوع النهاردة وممنوع امبارح وممنوع أمس وممنوع بكرة وممنوع اليومين. اكتب التاريخ الميلادي كامل، ولو مش عارف التاريخ اكتب الخبر من غير أي إشارة للوقت.');
   parts.push('اكتب الملخص العربي دلوقت.');
   return parts.join('\n');
 }
@@ -488,6 +489,14 @@ function tidyTail(t) {
 // نفس الفحص، بس بيرجّع كمان سبب الرفض: عيب تقني في الرد (فاضي/مقطوع/مش مفهوم)
 // ولا حكم على المحتوى (لغة غلط/محتوى ممنوع). الاتنين بيتعاملوا مختلفين في الإعادة.
 const CONTENT_WHY = { latin: 1, explicit: 1 };
+// 24 Dec: relative date words the model keeps writing even though the prompt bans them.
+// Bare "اليوم" is deliberately NOT here: it is ordinary Arabic for "the day".
+// Whole tokens only: "أمس" inside "أمستردام" is a city, not a date.
+const REL_DATE_WORDS = ['النهاردة', 'الناردة', 'امبارح', 'أمس', 'امس', 'بكرة', 'اليومين'];
+function hasRelativeDate(t) {
+  const toks = String(t || '').replace(/[^\p{L}\p{N}]+/gu, ' ').split(/\s+/).filter(Boolean);
+  return toks.some((w) => REL_DATE_WORDS.indexOf(w) >= 0);
+}
 function validWith(text) {
   let t = String(text || '')
     .replace(/```[\s\S]*?```/g, ' ')
@@ -509,6 +518,7 @@ function validWith(text) {
   if (words < 18) return { text: '', why: 'truncated' };
   if (words > 170) return { text: '', why: 'rambling' };
   if (isExplicit(t)) return { text: '', why: 'explicit' };
+  if (hasRelativeDate(t)) return { text: '', why: 'relative-date' };
   if (t.length > 900) t = t.replace(/[^.؟!]*$/, '').trim() || t.slice(0, 900);
   t = tidyTail(t);
   return { text: t, why: '' };
@@ -1211,6 +1221,26 @@ async function pump() {
         if (!topicMatch(ok, job.it)) logCheck('offTopic', job.it, { head: ok.slice(0, 120) });
         const so = searchOpening(ok);
         if (so) logCheck('searchOpening', job.it, { head: so });
+      }
+      // ٢٤ ديسمبر: بوابة التاريخ النسبي. الموديل بيخرج «النهاردة» رغم القاعدة في البرومبت،
+      // فبنعيد التوليد مرة واحدة بشرط صريح، وبعدها بنمنع النشر ونسجّل العنصر بالـid.
+      if (!ok && vr.why === 'relative-date') {
+        const relTries = (relMiss.get(job.id) || 0) + 1;
+        relMiss.set(job.id, relTries);
+        if (relTries < 2) {
+          job.it.__relStrict = true;
+          queue.unshift(job);
+          queued.add(job.id);
+          console.warn('[summary] تاريخ نسبي ' + job.id + ' — إعادة توليد مرة واحدة');
+          continue;
+        }
+        rejected.add(job.id);
+        stats.failed++;
+        metrics.bump('engineFail', 'rejected');
+        metrics.bump('relativeDateBlocked');
+        logCheck('relativeDateBlocked', job.it, { id: job.id, head: String(text || '').slice(0, 120) });
+        console.warn('[summary] اتقفل ' + job.id + ': تاريخ نسبي بعد محاولتين');
+        continue;
       }
       if (!ok) {
         stats.failed++;
