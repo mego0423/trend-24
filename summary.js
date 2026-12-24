@@ -39,7 +39,7 @@ let EDITORIAL = {};
 try { EDITORIAL = require('./editorial.json'); } catch (e) { EDITORIAL = {}; }
 // 24 Dec: a hard budget for one applyEditorial pass. Anything left over waits
 // for the next cycle instead of holding the archive load open.
-const EDITORIAL_MAX_MS = Math.max(2000, Number(process.env.EDITORIAL_MAX_MS || 20000));
+const EDITORIAL_MAX_MS = Math.max(2000, Number(process.env.EDITORIAL_MAX_MS || 120000));
 
 const SYS = [
   'انت محرر أخبار مصري في موقع ترند ٢٤، وبتكتب لجمهور مصري على السوشيال ميديا.',
