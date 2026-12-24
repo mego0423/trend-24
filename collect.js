@@ -5,6 +5,60 @@ const images = require('./images');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36';
 
+// ---------- فك لينك جوجل نيوز ----------
+// روابط news.google.com/rss/articles محتاجة تتحول لمقال الناشر الأصلي قبل التثبيت،
+// مش تتنشر ملفوفة. الطريق الأول: فك الـbase64 وجوّاه اللينك الأصلي. لو فشل، طلب
+// واحد بيتبع الريدايركت. لو الاتنين فشلوا العنصر بيتشال ومبيتنشرش بلينك ملفوف.
+const metrics = require('./metrics');
+const gnewsCache = new Map();
+function b64url(seg) {
+  const t = String(seg || '').replace(/-/g, '+').replace(/_/g, '/');
+  const pad = t.length % 4 ? '='.repeat(4 - (t.length % 4)) : '';
+  try { return Buffer.from(t + pad, 'base64').toString('latin1'); } catch (e) { return ''; }
+}
+function embeddedUrl(seg) {
+  const raw = b64url(seg);
+  if (!raw) return '';
+  const m = raw.match(/https?:\/\/[^\s"'<>\\\x00-\x1f]+/g) || [];
+  for (const u of m) {
+    if (!/news\.google\.com|googleusercontent\.com|gstatic\.com/i.test(u)) return u.replace(/[),.]+$/, '');
+  }
+  return '';
+}
+async function unwrapGNews(link) {
+  const s = String(link || '');
+  if (!/news\.google\.com\/(rss\/)?articles\//i.test(s)) return s;
+  if (gnewsCache.has(s)) return gnewsCache.get(s);
+  let out = '';
+  const seg = (s.match(/articles\/([^?#]+)/i) || [])[1] || '';
+  out = embeddedUrl(seg);
+  if (!out) {
+    try {
+      const res = await fetch(s, {
+        redirect: 'follow',
+        headers: { 'user-agent': UA, 'accept-language': 'ar,en;q=0.8' },
+        signal: AbortSignal.timeout(8000),
+      });
+      const fin = String(res.url || '');
+      if (fin && !/news\.google\.com/i.test(fin)) out = fin;
+      else {
+        const html = (await res.text()).slice(0, 200000);
+        const m = html.match(/data-n-au="(https?:\/\/[^"]+)"/i) ||
+          html.match(/https?:\/\/(?!news\.google\.com|www\.google\.com|googleusercontent\.com)[^"'\\ ]+/i);
+        if (m) out = String(m[1] || m[0]).replace(/&amp;/g, '&');
+      }
+    } catch (e) { out = ''; }
+  }
+  // مش أي حاجة مش جوجل نيوز تبقى مقال: صور جوجل ومحتواه مش لينك خبر
+  if (out && /news\.google\.com|googleusercontent\.com|gstatic\.com|googleadservices/i.test(out)) out = '';
+  gnewsCache.set(s, out);
+  if (!out) {
+    metrics.bump('gnewsUnwrapFail');
+    console.warn('[collect] لينك جوجل نيوز مااتفكش — العنصر اتشال: ' + s.slice(0, 90));
+  }
+  return out;
+}
+
 async function fetchText(url, opts = {}) {
   const timeout = opts.timeout || 9000;
   const ctrl = new AbortController();
@@ -241,14 +295,24 @@ async function googleTrends(code, name) {
 // ---------- News ----------
 async function newsFrom(source) {
   const xml = await cached('news:' + source.url, 6 * 60 * 1000, () => fetchText(source.url));
-  return parseFeed(xml).slice(0, 14).map((it) => ({
-    title: it.title,
-    url: it.link,
-    source: it.source && it.source.length < 40 ? it.source : source.name,
-    publishedAt: it.publishedAt,
-    image: it.image && /^https?:/.test(it.image) ? it.image : '',
-    summary: excerpt(it.summary, it.title),
-  }));
+  const items = parseFeed(xml).slice(0, 14);
+  const out = [];
+  for (const it of items) {
+    let link = it.link;
+    if (/news\.google\.com/i.test(link)) {
+      link = await unwrapGNews(link);
+      if (!link) continue; // مفيش نشر بلينك ملفوف
+    }
+    out.push({
+      title: it.title,
+      url: link,
+      source: it.source && it.source.length < 40 ? it.source : source.name,
+      publishedAt: it.publishedAt,
+      image: it.image && /^https?:/.test(it.image) ? it.image : '',
+      summary: excerpt(it.summary, it.title),
+    });
+  }
+  return out;
 }
 
 // ويكيبيديا بترفض الطلبات الكتير من نفس الـ IP (429)، فبنبعت UA واضح، طلب واحد في المرة، وبإعادة محاولة
@@ -456,10 +520,21 @@ async function trendContext(name) {
     // يلاقي المقال اللي بيتكلم عنه بنفس الكلمة، مش شرط بنفس الرسمة بالظبط
     const normAr = (t) => String(t || '').replace(/[ةه]/g, 'ه').replace(/[أإآا]/g, 'ا').replace(/[ىي]/g, 'ي').replace(/[\u064B-\u065F\u0670]/g, '');
     const words = q.split(/\s+/).filter((w) => w.length > 2).map(normAr);
-    return parseFeed(xml)
+    const cands = parseFeed(xml)
       .filter((n) => words.length && words.some((w) => normAr(n.title).includes(w)))
-      .slice(0, 3)
-      .map((n) => ({ title: n.title, url: n.link, source: n.source || 'خبر' }));
+      .slice(0, 3);
+    const out = [];
+    for (const n of cands) {
+      let u = n.link;
+      // ٢٤ ديسمبر: ترند إكس كان بيتنشر بلينك جوجل نيوز ملفوف (٨.٨٪ من صفحات ٢٣).
+      // بنفك اللف هنا؛ ولو مااتفكش بنسيب المقال ده ونشوف غيره.
+      if (/news\.google\.com/i.test(u)) {
+        u = await unwrapGNews(u);
+        if (!u) continue;
+      }
+      out.push({ title: n.title, url: u, source: n.source || 'خبر' });
+    }
+    return out;
   } catch (e) {
     return [];
   }
@@ -677,4 +752,4 @@ async function collect() {
   };
 }
 
-module.exports = { collect, ARAB, WORLD, NEWS_SOURCES, __wikiTop: wikiTop, __wikiThumbs: wikiThumbs, __wikiThumbOne: wikiThumbOne, __anchorOfNews: anchorOfNews, __nameForSource: nameForSource, __trendAnchorFields: trendAnchorFields, __arabicOnlyTrend: arabicOnlyTrend, __trendWordIn: trendWordIn };
+module.exports = { unwrapGNews, collect, ARAB, WORLD, NEWS_SOURCES, __wikiTop: wikiTop, __wikiThumbs: wikiThumbs, __wikiThumbOne: wikiThumbOne, __anchorOfNews: anchorOfNews, __nameForSource: nameForSource, __trendAnchorFields: trendAnchorFields, __arabicOnlyTrend: arabicOnlyTrend, __trendWordIn: trendWordIn };
