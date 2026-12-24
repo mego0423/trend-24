@@ -3,6 +3,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+// 24 Dec: every GitHub request gets a deadline. Without one, a single hung
+// call holds the whole cycle (and the archive load) open.
+const GH_TIMEOUT_MS = Math.max(2000, Number(process.env.GH_TIMEOUT_MS || 8000));
+
 const DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const FILE = path.join(DIR, 'config.json');
 const PW_FILE = path.join(DIR, 'ADMIN-PASSWORD.txt');
@@ -41,6 +45,7 @@ const durable = () => ({ configured: ghReady(), hydrated });
 async function ghGet() {
   const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + GH.path + '?ref=' + GH.branch, {
     headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24' },
+      signal: AbortSignal.timeout(GH_TIMEOUT_MS),
   });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error('github get ' + r.status);
@@ -75,6 +80,7 @@ async function ghPut(json) {
       method: 'PUT',
       headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24', 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(GH_TIMEOUT_MS),
     });
     if (r.ok) {
       const j = await r.json();
@@ -102,6 +108,7 @@ async function ghList(dir) {
   if (!ghReady()) return [];
   const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + dir + '?ref=' + GH.branch, {
     headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24' },
+      signal: AbortSignal.timeout(GH_TIMEOUT_MS),
   });
   if (r.status === 404) return [];
   if (!r.ok) throw new Error('github list ' + r.status);
@@ -115,6 +122,7 @@ async function ghGetFile(p) {
   if (!ghReady()) return null;
   const r = await fetch('https://api.github.com/repos/' + GH.repo + '/contents/' + p + '?ref=' + GH.branch, {
     headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24' },
+      signal: AbortSignal.timeout(GH_TIMEOUT_MS),
   });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error('github get ' + r.status);
@@ -157,6 +165,7 @@ async function ghPutFile(p, text, message, opts) {
       method: 'PUT',
       headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24', 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(GH_TIMEOUT_MS),
     });
     if (r.ok) {
       const j = await r.json();

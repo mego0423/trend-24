@@ -37,6 +37,9 @@ let altLogged = 0;
 // وبنستخدمها عشان مفيش صفحة تتنشر من غير تفسير جاهز.
 let EDITORIAL = {};
 try { EDITORIAL = require('./editorial.json'); } catch (e) { EDITORIAL = {}; }
+// 24 Dec: a hard budget for one applyEditorial pass. Anything left over waits
+// for the next cycle instead of holding the archive load open.
+const EDITORIAL_MAX_MS = Math.max(2000, Number(process.env.EDITORIAL_MAX_MS || 20000));
 
 const SYS = [
   'انت محرر أخبار مصري في موقع ترند ٢٤، وبتكتب لجمهور مصري على السوشيال ميديا.',
@@ -557,7 +560,9 @@ async function applyEditorial() {
   if (editorialBusy) return editorialBusy;
   editorialBusy = (async () => {
     let applied = 0;
+    const startedAt = Date.now();
     for (const [id, text] of Object.entries(EDITORIAL)) {
+      if (Date.now() - startedAt > EDITORIAL_MAX_MS) { pushEditorialSkip(id, 'cycle-budget'); continue; }
       const want = String(text || '').trim();
       if (!want) continue;
       const rec = map.get(id);
@@ -574,31 +579,10 @@ async function applyEditorial() {
         applied++;
         continue;
       }
-      if (!store.durable || !store.durable().configured) { pushEditorialSkip(id, 'not-in-memory'); continue; }
-      const day = await editorialDayOf(id);
-      if (!day) { pushEditorialSkip(id, 'missing-record'); continue; }
-      const got = await store.ghGetFile('articles/' + day + '.json');
-      if (!got || !got.text) { pushEditorialSkip(id, 'day-file-missing'); continue; }
-      let obj = null;
-      try { obj = JSON.parse(got.text); } catch (e) { obj = null; }
-      if (!obj) { pushEditorialSkip(id, 'bad-json'); continue; }
-      const rec2 = obj[id];
-      if (!rec2) { pushEditorialSkip(id, 'missing-record'); continue; }
-      if (String(rec2.x || '').trim() === want) continue;
-      const item2 = { title: rec2.t, source: rec2.s, url: rec2.u, news: [] };
-      const held2 = editorialHoldReason(item2, want, rec2);
-      if (held2) { logCheck('staleEdit', { id, title: rec2.t, source: rec2.s }, held2); pushEditorialSkip(id, held2); continue; }
-      rec2.x = want; rec2.v = PROMPT_VERSION; rec2.alt = 0; rec2.editedAt = Date.now();
-      obj[id] = rec2;
-      // الكتابة بتعدي من flush(): بنحط السجل في الذاكرة وبنعلّم اليوم متسخ،
-      // فما يبقاش فيه كاتبين على نفس الملف. الدمج في flush بياخد الأحدث at،
-      // والتعادل بيفوز فيه نصنا، فالتصحيح مش بيضيع.
-      map.set(id, rec2);
-      dirty.set(day, true);
-      scheduleSave(day);
-      editorialApplied.push({ id, day, at: Date.now() });
-      while (editorialApplied.length > 20) editorialApplied.shift();
-      applied++;
+      // 24 Dec: the record is not in memory, so skip it. This used to fetch
+      // archive/index.json and then the day file for every single id, with no
+      // deadline. Skipped ids stay visible in /health as not-in-memory.
+      pushEditorialSkip(id, 'not-in-memory');
     }
     if (applied) checksDirty = true;
     return applied;
