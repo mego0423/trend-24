@@ -279,10 +279,8 @@ async function callGemini(it, kind, keyIdx) {
   if (res.status === 429) {
     // المفتاح ده خلص: بنقفله ونكمل على المفتاح التاني أو المحرك اللي بعده
     geminiKey429[idx] = (geminiKey429[idx] || 0) + 1;
-    if (geminiKey429[idx] >= 3) {
-      geminiKeyBlockedUntil[idx] = Date.now() + GEMINI_COOLDOWN_MS;
-      console.warn('[summary] مفتاح جيميني ' + (idx + 1) + ' ضرب حده — تحويل للمفتاح/المحرك التالي');
-    }
+    geminiKeyBlockedUntil[idx] = Date.now() + (geminiKey429[idx] >= 3 ? GEMINI_COOLDOWN_MS : GEMINI_SHORT_COOLDOWN_MS);
+    console.warn('[summary] مفتاح جيميني ' + (idx + 1) + ' ضرب حده — تحويل فوري للمفتاح/المحرك التالي');
     throw Object.assign(new Error('gemini: HTTP 429'), { waitMs: 20000 });
   }
   if (!res.ok) throw new Error('gemini: HTTP ' + res.status);
@@ -295,6 +293,12 @@ async function callGemini(it, kind, keyIdx) {
 
 // لو مفتاح جيميني ضرب حده (429) بنحوّل مؤقتاً للمحرك المجاني التاني بدل ما الطابور يقف
 const GEMINI_COOLDOWN_MS = 30 * 60 * 1000;
+// 24 Dec: rotate away from a rate-limited provider at once, and pause only while
+// every provider is blocked. A single 429 parks that provider for a minute; a
+// repeated one parks it for the long cooldown.
+const GEMINI_SHORT_COOLDOWN_MS = 60 * 1000;
+const GROQ_SHORT_COOLDOWN_MS = 60 * 1000;
+let limitStrikes = 0;
 let pollinations429 = 0;
 let pollinationsBlockedUntil = 0;
 let groq429 = 0;
@@ -309,6 +313,15 @@ function geminiDown() {
   return keys.every((_, i) => Date.now() < (geminiKeyBlockedUntil[i] || 0));
 }
 function geminiKeyUsable(i) { return !!geminiKeys()[i] && Date.now() >= (geminiKeyBlockedUntil[i] || 0); }
+// أقرب لحظة يبقى فيها أي محرك متاح تاني (0 لو فيه واحد متاح دلوقتي)
+function nextProviderAt() {
+  if (!enginesDown()) return 0;
+  const t = [];
+  if (geminiOn()) geminiKeys().forEach((_, i) => { const v = geminiKeyBlockedUntil[i] || 0; if (v > Date.now()) t.push(v); });
+  if (groqOn() && groqBlockedUntil > Date.now()) t.push(groqBlockedUntil);
+  if (pollinationsBlockedUntil > Date.now()) t.push(pollinationsBlockedUntil);
+  return t.length ? Math.min.apply(null, t) : 0;
+}
 function pollinationsDown() { return Date.now() < pollinationsBlockedUntil; }
 function groqDown() { return Date.now() < groqBlockedUntil; }
 function enginesDown() {
@@ -348,10 +361,16 @@ function minutesLeftToday() {
 }
 // ميزانية الدورة: جيميني لو شغال بياخد الدورة كلها، ولو مقفول بنوزّع حصة Groq على باقي اليوم
 function cycleCap() {
-  if (!groqOn() || !groqBudgetLeft()) return PER_CYCLE_MAX;
-  if (geminiOn() && !geminiDown()) return PER_CYCLE_MAX;
-  const cyclesLeft = Math.max(1, Math.ceil(minutesLeftToday() / REFRESH_MIN));
-  return Math.max(1, Math.min(PER_CYCLE_MAX, Math.floor(groqItemsLeft() / cyclesLeft)));
+  let cap;
+  if (!groqOn() || !groqBudgetLeft()) cap = PER_CYCLE_MAX;
+  else if (geminiOn() && !geminiDown()) cap = PER_CYCLE_MAX;
+  else {
+    const cyclesLeft = Math.max(1, Math.ceil(minutesLeftToday() / REFRESH_MIN));
+    cap = Math.max(1, Math.min(PER_CYCLE_MAX, Math.floor(groqItemsLeft() / cyclesLeft)));
+  }
+  // ٢٤ ديسمبر: لو الدورة الأخيرة ضربت حد، بنصغّر الدورة بدل ما نوقفها
+  if (limitStrikes > 0) cap = Math.max(1, Math.floor(cap / (limitStrikes + 1)));
+  return cap;
 }
 function groqBudget() {
   budgetReset();
@@ -424,8 +443,9 @@ async function groqOnce(key, model, it, kind) {
   if (res.status === 429) {
     groq429++;
     const m = /try again in ([\d.]+)s/i.exec(String((j && j.error && j.error.message) || ''));
-    if (groq429 >= 3) groqBlockedUntil = Date.now() + 10 * 60 * 1000;
-    throw Object.assign(new Error('groq: HTTP 429'), { waitMs: m ? Math.ceil(Number(m[1]) * 1000) : 20000 });
+    const waitS = m ? Math.min(300, Math.max(20, Math.ceil(Number(m[1])))) : 60;
+    groqBlockedUntil = Date.now() + waitS * 1000;
+    throw Object.assign(new Error('groq: HTTP 429'), { waitMs: waitS * 1000 });
   }
   if (!res.ok) {
     const em = String((j && j.error && (j.error.message || j.error.code || j.error.type)) || '');
@@ -1189,14 +1209,23 @@ async function pump() {
       }
       if (!text) {
         const limitErr = /429|FREE_LIMIT/i.test(String((lastErr && lastErr.message) || ''));
-        stats.failed++;
-        metrics.bump('engineFail', /429|FREE_LIMIT/i.test(String((lastErr && lastErr.message) || '')) ? 'limit' : 'error');
+        // ٢٤ ديسمبر: 429 مش فشل عنصر — ده حد معدل. بنعدّه وقفة مش فشل عشان العدّاد
+        // يقول الحقيقة، وبنحفظ أقرب لحظة يبقى فيها محرك متاح.
+        if (!limitErr) {
+          stats.failed++;
+          metrics.bump('engineFail', 'error');
+        } else {
+          // الحد المعدل بيتحسب في عدّاد النوع (عشان يفضل ظاهر) بس مش في failed
+          metrics.bump('engineFail', 'limit');
+        }
         console.warn('[summary] ' + (lastErr && lastErr.message ? lastErr.message : 'فشل'));
         if (limitErr) {
           // المحركين واصلين حدهم: بنرجّع الشغل للطابور بدل ما نرميه ونضرب طلبات على الفاضي
           queue.unshift(job);
           queued.add(job.id);
           pausedByLimit = true;
+          limitStrikes++;
+          stats.resumeAt = nextProviderAt();
           metrics.bump('pauses');
           if (Date.now() - lastPauseLog > 5 * 60 * 1000) {
             lastPauseLog = Date.now();
@@ -1285,6 +1314,8 @@ async function pump() {
   } finally {
     busy = false;
     stats.queued = queue.length;
+    // ٢٤ ديسمبر: الدورة اللي بتخلص من غير حد معدل بترجّع السقف لحاله
+    if (!pausedByLimit) { limitStrikes = 0; stats.resumeAt = 0; }
     // سبب الوقف يبان بس لو فعلاً مفيش شغل اتكتب والطابور مستني
     stats.paused = queue.length && written === 0
       ? (enginesDown() ? 'all' : pausedByLimit ? 'limits' : geminiDown() ? 'gemini' : groqDown() ? 'groq' : pollinationsDown() ? 'alt' : '')
