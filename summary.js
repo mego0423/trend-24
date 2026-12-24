@@ -37,6 +37,19 @@ let altLogged = 0;
 // وبنستخدمها عشان مفيش صفحة تتنشر من غير تفسير جاهز.
 let EDITORIAL = {};
 try { EDITORIAL = require('./editorial.json'); } catch (e) { EDITORIAL = {}; }
+// editorial.json بيتحدّث على main أكتر من مرة في اليوم، والنسخة اللي جوه الكونتينر
+// بتتجمد وقت البناء. من غير السحب ده، أي تعديل محرر بعد آخر deploy مابيوصلش للذاكرة.
+let editorialFetchedAt = 0;
+async function refreshEditorial() {
+  if (Date.now() - editorialFetchedAt < 5 * 60 * 1000) return;
+  editorialFetchedAt = Date.now();
+  try {
+    const r = await fetch('https://raw.githubusercontent.com/mego0423/trend-24/main/editorial.json?v=' + Math.floor(Date.now() / 60000), { headers: { 'user-agent': 'trend-24' } });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j && typeof j === 'object' && !Array.isArray(j)) EDITORIAL = j;
+  } catch (e) {}
+}
 
 const SYS = [
   'انت محرر أخبار مصري في موقع ترند ٢٤، وبتكتب لجمهور مصري على السوشيال ميديا.',
@@ -631,6 +644,7 @@ async function loadArchive() {
     }
     // تعديلات المحرر بتتطبق على السجل نفسه وقت التحميل، مش بس لما العنصر يعدي
     // دورة جديدة. العنصر اللي خرج من الفيد كان تعديله بيضيع للأبد.
+    await refreshEditorial();
     const ed = await applyEditorial();
     if (ed) { console.log('[articles] تعديلات محرر اتطبقت على ' + ed + ' صفحة'); checksDirty = true; }
     console.log('[articles] اتقرأ ' + map.size + ' صفحة من الأرشيف');
