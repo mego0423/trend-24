@@ -27,7 +27,7 @@ function embeddedUrl(seg) {
 }
 async function unwrapGNews(link) {
   const s = String(link || '');
-  if (!/news\.google\.com\/(rss\/)?articles\//i.test(s)) return s;
+  if (!/news\.google\.com\/(rss\/)?articles\//i.test(s)) return /news\.google\.com/i.test(s) ? '' : s;
   if (gnewsCache.has(s)) return gnewsCache.get(s);
   let out = '';
   const seg = (s.match(/articles\/([^?#]+)/i) || [])[1] || '';
