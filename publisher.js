@@ -63,6 +63,26 @@ function publicConfig() {
   };
 }
 
+// الفيد لازم يمشي مع اللي ليه صفحة: أي كارت في الفيد مالوش صفحة = 404 للقارئ.
+// ٢٤ ديسمبر: اتقاس ٣ كروت ميتة من ٢٨ على فيرصل، لأن feed.json كان بيتكتب من
+// داتا الدورة الخام قبل ما مقال العنصر يتكتب في articles، فالصفحة ماكانتش موجودة.
+// بنسمح بالعناصر اللي ليها صفحة منشورة (موجودة في index)، وبنسيب أي عنصر مالوش
+// id زي صفوف health — دي مش كروت أصلًا.
+function publishedOnly(data, index) {
+  if (!data || typeof data !== 'object') return data;
+  const out = {};
+  for (const k of Object.keys(data)) {
+    const v = data[k];
+    if (!Array.isArray(v)) { out[k] = v; continue; }
+    out[k] = v.filter((it) => {
+      if (!it || typeof it !== 'object') return true;
+      const id = it.id == null ? '' : String(it.id);
+      return !id || Object.prototype.hasOwnProperty.call(index, id);
+    });
+  }
+  return out;
+}
+
 // data = نتيجة الدورة، أو null لو عايزين ننشر الأرشيف بس
 async function publish(data, opts) {
   if (!CODE_TOKEN) return { skipped: 'no token' };
@@ -190,7 +210,7 @@ async function publish(data, opts) {
   }
   files['archive/index.json'] = JSON.stringify(index);
   files['archive/site.json'] = JSON.stringify(publicConfig());
-  if (data) files['archive/feed.json'] = JSON.stringify(data);
+  if (data) files['archive/feed.json'] = JSON.stringify(publishedOnly(data, index));
 
   const changed = Object.keys(files).filter((p) => existing.get(p) !== blobSha(files[p]));
   if (!changed.length) return { skipped: 'no change', srcDay, editorialDays: edDays.length, head: head.sha };
@@ -233,7 +253,7 @@ async function publish(data, opts) {
   return { commit: commit.sha, changed, srcDay, editorialDays: edDays.length, days: publishedDays.length, daysChanged: changed.filter((x) => /^archive\/\d{4}-\d{2}-\d{2}\.json$/.test(x)).length, shaChanged: shaChanged.length, shaDays: shaChanged.slice(0, 5) };
 }
 
-module.exports = { publish, publicConfig };
+module.exports = { publish, publicConfig, publishedOnly };
 
 if (require.main === module) {
   publish(null).then((r) => console.log(JSON.stringify(r))).catch((e) => { console.error('publish failed: ' + e.message); process.exit(1); });
