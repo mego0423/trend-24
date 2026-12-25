@@ -19,7 +19,7 @@ module.exports = async function handler(req, res) {
   }));
   const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'];
   out.push('  <url><loc>' + SITE + '/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>');
-  for (const p of ['/about', '/privacy', '/terms', '/contact']) out.push('  <url><loc>' + SITE + p + '</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>');
+  for (const p of ['/about', '/privacy', '/cookies', '/terms', '/contact']) out.push('  <url><loc>' + SITE + p + '</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>');
   for (const day of Object.keys(days).sort().reverse()) {
     // لو ملف اليوم نفسه فشل تحميله، بنسقط صفحات اليوم ده بدل ما نعلن
     // صفحة مش متأكدين إنها ظاهرة.
