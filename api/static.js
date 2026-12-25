@@ -1,9 +1,9 @@
 'use strict';
 // الصفحات الثابتة (عن الموقع، الخصوصية، الشروط، الاتصال) من غير سيرفر
 process.env.DATA_DIR = process.env.DATA_DIR || '/tmp/data';
-const { renderAbout, renderPrivacy, renderTerms, renderContact } = require('../render');
+const { renderAbout, renderPrivacy, renderCookies, renderTerms, renderContact } = require('../render');
 const { siteConfig, send } = require('./_shared');
-const PAGES = { '/about': renderAbout, '/privacy': renderPrivacy, '/terms': renderTerms, '/contact': renderContact };
+const PAGES = { '/about': renderAbout, '/privacy': renderPrivacy, '/cookies': renderCookies, '/terms': renderTerms, '/contact': renderContact };
 
 module.exports = async function handler(req, res) {
   let p = '';
