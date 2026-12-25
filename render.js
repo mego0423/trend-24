@@ -26,17 +26,7 @@ function ago(ts) {
   return 'قبل ' + Math.round(s / 86400) + ' يوم';
 }
 // كود أدسنس (ca-pub) — لازم يكون في <head> كل صفحة عشان جوجل تتأكد إن الموقع بتاعنا
-// ٢٥ ديسمبر: أدسنس مبقاش بيتحمّل على طول. زائر أوروبا (توقيت Europe/*) بيشوف بانر
-// موافقة الأول: «موافق» بيحمّل إعلانات جوجل، «رفض» بيمنعها وبيشيل البانر. أي زائر
-// تاني بيحمّل عادي. الاختيار بيتحفظ في localStorage باسم t24-consent.
-const ADSENSE = `<script>(function(){
-var KEY='t24-consent';var c=null;try{c=localStorage.getItem(KEY)}catch(e){}
-var tz='';try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){}
-var eu=/^Europe\//.test(tz);
-function load(){if(window.__t24ads)return;window.__t24ads=1;var s=document.createElement('script');s.async=true;s.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8574057739280522';s.crossOrigin='anonymous';document.head.appendChild(s);}
-function banner(){var st=document.createElement('style');st.textContent='#t24-consent{position:fixed;inset-inline:0;bottom:0;z-index:9999;background:#fff;border-top:2px solid #d21f1f;box-shadow:0 -6px 24px rgba(0,0,0,.12);font-family:Tajawal,system-ui,sans-serif}#t24-consent .t24c-in{max-width:820px;margin:0 auto;padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}#t24-consent p{margin:0;font-size:14px;line-height:1.7;color:#111;flex:1 1 320px}#t24-consent .t24c-b{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#t24-consent button{border:0;border-radius:8px;padding:8px 16px;font:inherit;font-size:14px;cursor:pointer}#t24yes{background:#d21f1f;color:#fff}#t24no{background:#eee;color:#111}#t24-consent a{font-size:13px;color:#d21f1f;text-decoration:none}';document.head.appendChild(st);var d=document.createElement('div');d.id='t24-consent';d.innerHTML='<div class="t24c-in"><p>الموقع بيستخدم كوكيز لتشغيل الصفحة، وجوجل بتستخدم كوكيز لعرض الإعلانات. تقدر تقبل أو ترفض الإعلانات المخصصة.</p><div class="t24c-b"><button id="t24yes">موافق</button><button id="t24no">رفض</button><a href="/cookies">سياسة الكوكيز</a></div></div>';document.body.appendChild(d);document.getElementById('t24yes').onclick=function(){try{localStorage.setItem(KEY,'yes')}catch(e){}d.remove();load();};document.getElementById('t24no').onclick=function(){try{localStorage.setItem(KEY,'no')}catch(e){}d.remove();};}
-window.addEventListener('load',function(){if(c==='yes')return load();if(c==='no')return;if(eu)return banner();load();});
-})();</script>`;
+const ADSENSE = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8574057739280522" crossorigin="anonymous"></script>';
 
 const SITE_URL = process.env.SITE_URL || 'https://trend24news.vercel.app';
 function articlePath(it) { return it && /^[a-z0-9]{7}$/.test(String(it.id || '')) && String(it.art || '').trim() ? '/n/' + it.id : ''; }
@@ -937,13 +927,15 @@ ${ADSENSE}
     <h2>إيه اللي بنجمعه</h2>
     <p>الموقع مش بيعمل حسابات للزوار، ومش بيطلب منك اسم ولا إيميل ولا رقم تليفون ولا أي بيانات شخصية عشان تستخدمه.</p>
     <p>بنستخدم إحصائيات زيارات عامة (زي عدد الزيارات والصفحات اللي بتتفتح ونوع المتصفح والبلد) عشان نعرف إيه اللي بيتقرأ أكتر ونحسّن الموقع. الإحصائيات دي مجمّعة ومش بتربط الزيارة بشخص معيّن.</p>
-    <p>الموقع بيستخدم كوكيز أساسية لتشغيل الصفحة وتحديث المحتوى. لو استخدمنا أداة تحليلات أو إعلانات من طرف تالت، ممكن تحط كوكيز خاصة بيها، وساعتها الصفحة دي هتتحدّث.</p>
+    <p>الموقع بيستخدم كوكيز أساسية لتشغيل الصفحة وتحديث المحتوى.</p>
 
     <h2>الإعلانات والكوكيز</h2>
-    <p>الموقع بيعرض إعلانات من Google AdSense. جوجل كمورّد طرف تالت بتستخدم كوكيز لعرض إعلانات للزوار بناءً على زياراتهم السابقة للموقع ده أو مواقع تانية.</p>
-    <p>استخدام جوجل لكوكيز الإعلانات بيخلي جوجل وشركائها يعرضوا إعلانات للزوار بناءً على زيارتهم للموقع ده و/أو مواقع تانية على الإنترنت.</p>
-    <p>تقدر توقف الإعلانات المخصصة من <a href="https://www.google.com/settings/ads" target="_blank" rel="noopener">إعدادات إعلانات جوجل</a>، وتقدر توقف كوكيز المورّدين التالتين من <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener">aboutads.info</a>. ومعلومات أكتر عن طريقة جوجل في استخدام الكوكيز في <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener">صفحة جوجل للإعلانات</a>.</p>
-    <p>زوار أوروبا بيشوفوا بانر موافقة قبل ما تتحمل إعلانات جوجل، ويقدروا يرفضوها. تفاصيل أنواع الكوكيز وإزاي تتحكم فيها في <a href="/cookies">سياسة الكوكيز</a>.</p>
+    <p>الموقع بيحمّل كود إعلانات جوجل (Google AdSense) عشان يغطي تكاليف التشغيل، ولما الإعلانات تتفعّل جوجل بتبقى مورّد طرف تالت بيستخدم كوكيز لعرض إعلانات للزوار.</p>
+    <p>جوجل بتستخدم كوكيز الإعلانات عشان تعرض إعلانات مبنية على زيارة الزائر للموقع ده أو مواقع تانية. ده معناه إن جوجل وشركاءها ممكن يعرضوا إعلانات للمستخدم بناءً على زيارته للموقع أو لمواقع تانية على الإنترنت.</p>
+    <p>الزائر يقدر يوقف الإعلانات المخصصة في أي وقت من صفحة إعدادات إعلانات جوجل (<a href="https://www.google.com/settings/ads" rel="nofollow noopener" target="_blank">google.com/settings/ads</a>)، أو يوقف كوكيز الموردين التالتين من <a href="https://www.aboutads.info/choices/" rel="nofollow noopener" target="_blank">aboutads.info/choices</a>. وقف الإعلانات المخصصة مش بيمنع الإعلانات، بس بيخليها أقل ارتباطًا باهتماماته.</p>
+    <p>جوجل كمان بتوضح طريقة استخدامها للمعلومات من المواقع في صفحة <a href="https://policies.google.com/technologies/partner-sites" rel="nofollow noopener" target="_blank">policies.google.com/technologies/partner-sites</a>.</p>
+    <p>لو الزائر من الاتحاد الأوروبي أو بريطانيا بيظهرله بانر موافقة قبل تحميل كوكيز الإعلانات، ويقدر يوافق أو يرفض.</p>
+    <p>الكوكيز دي مش بتوصلنا، وإحنا مش بنبيع بيانات الزوار ولا بنشاركها مع حد. تفاصيل أكتر عن الكوكيز وأنواعها في <a href="/cookies">سياسة الكوكيز</a>.</p>
 
     <h2>الترند والأخبار من مصادرها</h2>
     <p>المحتوى اللي بيتعرض (الترند، الأخبار، نتايج الماتشات، الألعاب، الأكثر قراءة) بيتم جمعه أوتوماتيك من مصادر عامة ومتاحة للجميع، وكل عنصر بيوصل للمصدر الأصلي بلينك. إحنا مش بنملك المحتوى ده ومش بننسبه لنفسنا.</p>
@@ -964,7 +956,7 @@ ${ADSENSE}
     <p class="updated">آخر تحديث: ${UPDATED}</p>
   </div>
 
-  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/cookies">سياسة الكوكيز</a> · <a href="/contact">اتصل بنا</a> · <a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/contact">اتصل بنا</a> · <a href="/">الصفحة الرئيسية</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
   ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
 </div>
@@ -972,7 +964,7 @@ ${ADSENSE}
 </html>`;
 }
 
-/* ---------- سياسة الكوكيز ---------- */
+/* ---------- صفحة سياسة الكوكيز ---------- */
 function renderCookies(cfg) {
   cfg = cfg || {};
   const SITE = process.env.SITE_URL || 'https://trend24news.vercel.app';
@@ -985,7 +977,7 @@ function renderCookies(cfg) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>سياسة الكوكيز | ترند ٢٤ — Trend 24</title>
-<meta name="description" content="سياسة الكوكيز في ترند ٢٤: أنواع الكوكيز اللي الموقع بيستخدمها، كوكيز إعلانات جوجل، وإزاي تتحكم فيها أو ترفضها.">
+<meta name="description" content="سياسة الكوكيز في ترند ٢٤: إيه الكوكيز اللي بتتستخدم على الموقع وليه، وإزاي تقدر تتحكم فيها أو توقفها.">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#ffffff">
 ${ADSENSE}
@@ -995,8 +987,9 @@ ${ADSENSE}
 <meta property="og:locale" content="ar_EG">
 <meta property="og:url" content="${SITE}/cookies">
 <meta property="og:title" content="سياسة الكوكيز | ترند ٢٤">
-<meta property="og:description" content="أنواع الكوكيز، وكوكيز إعلانات جوجل، وإزاي تتحكم فيها.">
+<meta property="og:description" content="إيه الكوكيز اللي بتتستخدم على الموقع وليه، وإزاي تقدر تتحكم فيها.">
 <meta property="og:image" content="${ogImg}">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1011,34 +1004,37 @@ ${ADSENSE}
   </div>
 
   <h1>سياسة الكوكيز</h1>
-  <p class="lead">الصفحة دي بتوضح إيه الكوكيز اللي ترند ٢٤ بيستخدمها، وإيه اللي بيحطه غيرنا (زي جوجل)، وإزاي تتحكم فيها.</p>
+  <p class="lead">الصفحة دي بتوضح إيه الكوكيز اللي بتتستخدم على ترند ٢٤ وليه، وإزاي تقدر تتحكم فيها.</p>
 
   <div class="legalbox">
-    <h2>إيه هي الكوكيز</h2>
-    <p>الكوكيز ملفات صغيرة المتصفح بيحفظها لما تزور موقع. بتخلي الموقع يفتكر اختياراتك، وبتساعد في قياس الزيارات، وبتستخدم في الإعلانات. فيه كمان تقنيات شبهها زي التخزين المحلي (localStorage) وبنستخدمها في حفظ اختيارك للموافقة.</p>
+    <h2>يعني إيه كوكيز؟</h2>
+    <p>الكوكيز ملفات صغيرة الموقع بيحطها في المتصفح بتاعك عشان يتعرّف على الجهاز ويشتغل صح. فيه كوكيز أساسية لتشغيل الصفحة، وكوكيز بتتحط من خدمات تانية زي الإعلانات.</p>
 
-    <h2>الكوكيز الأساسية</h2>
-    <p>دي لازم الموقع يشتغل بيها: تحميل الصفحة، التصميم، وحفظ اختيارك في بانر الموافقة (مفتاح <code>t24-consent</code> في التخزين المحلي). مش بتستخدم لتتبعك في مواقع تانية.</p>
+    <h2>الكوكيز اللي بتتستخدم هنا</h2>
+    <p>١. كوكيز أساسية: بتخلي الصفحة تشتغل وتتحدّث صح، ومش بتتعرف على شخصك. من غيرها ممكن بعض أجزاء الموقع ما تشتغلش.</p>
+    <p>٢. كوكيز إعلانات جوجل: الموقع بيحمّل كود Google AdSense. جوجل، كمورّد طرف تالت، بتستخدم كوكيز لعرض إعلانات للزوار بناءً على زيارتهم للموقع ده أو مواقع تانية، ولقياس أداء الإعلانات. مدة الكوكيز دي وطريقة عملها بتتحدد من جوجل نفسها، وتقدر تعرف التفاصيل منها على <a href="https://policies.google.com/technologies/ads" rel="nofollow noopener" target="_blank">policies.google.com/technologies/ads</a>.</p>
+    <p>مفيش كوكيز تتبّع شخصي من عندنا، ومفيش حسابات للزوار أصلًا.</p>
 
-    <h2>كوكيز الإعلانات (جوجل ومورّدين تالتين)</h2>
-    <p>الموقع بيعرض إعلانات من Google AdSense. جوجل كمورّد طرف تالت بتستخدم كوكيز لعرض إعلانات للزوار بناءً على زياراتهم السابقة للموقع ده أو مواقع تانية.</p>
-    <p>كوكيز الإعلانات بتخلي جوجل وشركائها يعرضوا إعلانات مبنية على زيارتك للموقع ده و/أو مواقع تانية على الإنترنت.</p>
-    <p>التحكم: <a href="https://www.google.com/settings/ads" target="_blank" rel="noopener">إعدادات إعلانات جوجل</a> لإيقاف الإعلانات المخصصة، و<a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener">aboutads.info</a> لإيقاف كوكيز مورّدين تالتين، وتفاصيل أكتر في <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener">سياسة جوجل للإعلانات</a>.</p>
+    <h2>إزاي تتحكم في الكوكيز</h2>
+    <ul>
+      <li>من إعدادات المتصفح: تقدر تمنع الكوكيز أو تمسحها، وده بيمنع الإعلانات المخصصة كمان.</li>
+      <li>إعلانات جوجل المخصصة: تتوقف من <a href="https://www.google.com/settings/ads" rel="nofollow noopener" target="_blank">google.com/settings/ads</a>.</li>
+      <li>كوكيز الموردين التالتين: تتوقف من <a href="https://www.aboutads.info/choices/" rel="nofollow noopener" target="_blank">aboutads.info/choices</a>.</li>
+    </ul>
+    <p>لو منعت الكوكيز كلها، الموقع هيفضل يفتح، بس ممكن بعض الحاجات ما تشتغلش زي ما هو متوقع.</p>
 
-    <h2>الموافقة لزوار أوروبا</h2>
-    <p>لو بتزور من أوروبا، بيظهرلك بانر موافقة قبل ما تتحمل إعلانات جوجل. «موافق» بيحمّل الإعلانات، و«رفض» بيمنعها. اختيارك بيتحفظ على جهازك وممكن تغيّره في أي وقت بمسح بيانات الموقع من المتصفح.</p>
-
-    <h2>إزاي تتحكم في الكوكيز من المتصفح</h2>
-    <p>تقدر تمنع أو تمسح الكوكيز من إعدادات المتصفح (كروم، سفاري، فايرفوكس، إيدج). لو منعت الكوكيز الأساسية، ممكن بعض أجزاء الموقع ماتشتغلش صح.</p>
+    <h2>روابط لمواقع تانية</h2>
+    <p>الصفحة فيها لينكات لمصادر الأخبار. المواقع دي ليها سياسات كوكيز وخصوصية خاصة بيها، وإحنا مش مسؤولين عنها.</p>
 
     <h2>التواصل</h2>
-    <p>لأي سؤال عن الكوكيز: <a href="mailto:${CONTACT}">${CONTACT}</a></p>
+    <p>أي سؤال عن الكوكيز أو الخصوصية: <a href="mailto:${CONTACT}">${CONTACT}</a></p>
 
     <p class="updated">آخر تحديث: ${UPDATED}</p>
   </div>
 
-  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/contact">اتصل بنا</a> · <a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/contact">اتصل بنا</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/">الصفحة الرئيسية</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
+  ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
 </div>
 </body>
 </html>`;
@@ -1098,7 +1094,7 @@ ${ADSENSE}
 
     <h2>الحدود والشفافية</h2>
     <p>إحنا مش بنملك الأخبار ومش بننسبها لنفسنا. لو لقيت معلومة غلط أو محتوى مش مناسب، كلّمنا على الإيميل اللي تحت وهنراجعه ونشيله لو لازم.</p>
-    <p>الموقع مش فيه حسابات للزوار ولا مدفوعات ولا اشتراكات، ومش بيطلب أي بيانات شخصية عشان تستخدمه. تفاصيل أكتر في <a href="/privacy">سياسة الخصوصية</a>.</p>
+    <p>الموقع مش فيه حسابات للزوار ولا مدفوعات ولا اشتراكات، ومش بيطلب أي بيانات شخصية عشان تستخدمه. تفاصيل أكتر في <a href="/privacy">سياسة الخصوصية</a> · <a href="/cookies">سياسة الكوكيز</a>.</p>
 
     <h2>التواصل</h2>
     <p>لأي سؤال أو ملاحظة: <a href="mailto:${CONTACT}">${CONTACT}</a></p>
@@ -1106,7 +1102,7 @@ ${ADSENSE}
     <p class="updated">آخر تحديث: ${UPDATED}</p>
   </div>
 
-  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/terms">شروط الاستخدام</a> · <a href="/contact">اتصل بنا</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/terms">شروط الاستخدام</a> · <a href="/contact">اتصل بنا</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/cookies">سياسة الكوكيز</a> · <a href="/">الصفحة الرئيسية</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
 </div>
 </body>
@@ -1251,7 +1247,7 @@ ${img ? '' : `<meta property="og:image:type" content="image/jpeg">
 
   <p class="artnote">ترند ٢٤ بيجمع الأخبار من مصادرها العامة وبيعيد صياغتها بالعربي في ملخص قصير، وكل خبر ليه لينك للمصدر الأصلي. لو أنت صاحب المحتوى وليك ملاحظة، كلّمنا على <a href="mailto:ahmedm1993eg@gmail.com">ahmedm1993eg@gmail.com</a>.</p>
 
-  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/contact">اتصل بنا</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/contact">اتصل بنا</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/cookies">سياسة الكوكيز</a> · <a href="/">الصفحة الرئيسية</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
   ${cfg && cfg.live ? '' : `<div class="keyrow"><a class="keylink" href="/admin" aria-label="لوحة التحكم" title="لوحة التحكم"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 0h3v3"/></svg></a></div>`}
 </div>
@@ -1355,7 +1351,7 @@ ${ADSENSE}
     <p>إحنا بننقل اللي المصادر بتقوله، وبنكتب التفسير من نص الخبر نفسه من غير ما نخترع أرقام أو أسماء. برضه الأخبار بتتغير، فلو لقيت معلومة قديمة أو غلط، المصدر الأصلي هو المرجع، وإحنا بنصحّح بمجرد ما نعرف.</p>
 
     <h2>٤. الإعلانات والروابط الخارجية</h2>
-    <p>الموقع بيعرض إعلانات من شبكات إعلانية، وممكن يكون فيه لينكات لمواقع تانية. إحنا مش مسؤولين عن محتوى المواقع التانية ولا عن سياساتها. تفاصيل الكوكيز في <a href="/privacy">سياسة الخصوصية</a>.</p>
+    <p>الموقع بيعرض إعلانات من شبكات إعلانية، وممكن يكون فيه لينكات لمواقع تانية. إحنا مش مسؤولين عن محتوى المواقع التانية ولا عن سياساتها. تفاصيل الكوكيز في <a href="/privacy">سياسة الخصوصية</a> · <a href="/cookies">سياسة الكوكيز</a>.</p>
 
     <h2>٥. التصحيح والشكاوى</h2>
     <p>لو شايف إن خبر غلط، أو إن فيه محتوى مش مناسب، أو إن حاجة من حقك اتستخدمت بشكل غلط، كلّمنا على <a href="mailto:${CONTACT}">${CONTACT}</a> وهنراجع الطلب ونشيل أو نصحّح في أسرع وقت. لو المحتوى بتاعك وطلبك إزالة، بنشيله.</p>
@@ -1366,7 +1362,7 @@ ${ADSENSE}
     <p class="updated">آخر تحديث: ${UPDATED}</p>
   </div>
 
-  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/contact">اتصل بنا</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/">الصفحة الرئيسية</a></span></div>
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/contact">اتصل بنا</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/cookies">سياسة الكوكيز</a> · <a href="/">الصفحة الرئيسية</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
 </div>
 </body>
@@ -1441,10 +1437,10 @@ ${ADSENSE}
 
   <div class="legalbox">
     <h2>باقي الصفحات</h2>
-    <p><a href="/about">عن ترند ٢٤</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/">الصفحة الرئيسية</a></p>
+    <p><a href="/about">عن ترند ٢٤</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/cookies">سياسة الكوكيز</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/">الصفحة الرئيسية</a></p>
   </div>
 
-  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/privacy">سياسة الخصوصية</a></span></div>
+  <div class="fline" style="margin-top:22px"><span>© ${new Date().getFullYear()} ترند ٢٤</span><span><a href="/about">عن الموقع</a> · <a href="/terms">شروط الاستخدام</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/cookies">سياسة الكوكيز</a></span></div>
   <div class="fname"><b>ترند ٢٤</b> (Trend 24) — الموقع بيجمع المحتوى من مصادره ويحيل للرابط الأصلي، ومش بيعرض أي محتوى غير لائق.</div>
 </div>
 </body>
