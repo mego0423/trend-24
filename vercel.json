@@ -17,6 +17,10 @@
       "destination": "/api/static?p=/privacy"
     },
     {
+      "source": "/cookies",
+      "destination": "/api/static?p=/cookies"
+    },
+    {
       "source": "/terms",
       "destination": "/api/static?p=/terms"
     },
