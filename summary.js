@@ -1121,7 +1121,7 @@ function enqueue(it, section, kind) {
 
 const PER_CYCLE_MAX = Math.max(1, Number(process.env.SUMMARY_PER_CYCLE || 0) || 16);
 // سقف يومي: من ~٧٥٠ صفحة في اليوم لـ٤٠-٨٠. العد من سجلات النهاردة في الذاكرة.
-const PER_DAY_MAX = Math.max(1, Number(process.env.SUMMARY_PER_DAY || 0) || 60);
+const PER_DAY_MAX = Math.max(1, Number(process.env.SUMMARY_PER_DAY || 0) || 80);
 function dayWritten() {
   const d = dayKey();
   let n = 0;
