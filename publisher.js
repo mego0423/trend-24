@@ -83,8 +83,11 @@ function readDayRaw(name) {
   }, 'read ' + name);
 }
 
+// ٢٨ ديسمبر: قراءة ملف اليوم من contents API بتضرب مهلة من Render باستمرار
+// (اتقاس ٣ مرات: 2/3 و3/3)، فبقينا نقراه من raw برضه. ?t= عشان كاش الـCDN
+// مايرجعش نسخة قديمة.
 function readDay(name) {
-  return withTimeoutRetry(() => store.ghGetFile(name), 'read ' + name);
+  return readDayRaw(name);
 }
 
 async function api(path, opts) {
