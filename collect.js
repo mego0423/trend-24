@@ -54,6 +54,7 @@ async function unwrapGNews(link) {
   const seg = (s.match(/articles\/([^?#]+)/i) || [])[1] || '';
   out = embeddedUrl(seg);
   if (!out) {
+    let dbg = 'no-fetch';
     try {
       const res = await fetch(s, {
         redirect: 'follow',
@@ -70,9 +71,11 @@ async function unwrapGNews(link) {
         const html = (await res.text()).slice(0, 800000);
         const sg = (html.match(/data-n-a-sg="([^"]+)"/) || [])[1] || '';
         const ts = (html.match(/data-n-a-ts="([^"]+)"/) || [])[1] || '';
+        dbg = 'status=' + res.status + ' len=' + html.length + ' sg=' + (sg ? 1 : 0) + ' ts=' + (ts ? 1 : 0);
         if (sg && ts) {
           const got = await gnBatch(seg, sg, ts);
           if (got) { out = got; metrics.bump('gnewsBatchOk'); }
+          else dbg += ' batch=empty';
         }
         if (!out) {
           const m = html.match(/data-n-au="(https?:\/\/[^"]+)"/i) ||
@@ -80,7 +83,8 @@ async function unwrapGNews(link) {
           if (m) out = String(m[1] || m[0]).replace(/&amp;/g, '&');
         }
       }
-    } catch (e) { out = ''; }
+    } catch (e) { out = ''; dbg = 'err:' + String((e && e.message) || e).slice(0, 40); }
+    if (!out) console.warn('[collect] تفاصيل الفك: ' + dbg);
   }
   // مش أي حاجة مش جوجل نيوز تبقى مقال: صور جوجل ومحتواه مش لينك خبر
   if (out && /news\.google\.com|googleusercontent\.com|gstatic\.com|googleadservices/i.test(out)) out = '';
