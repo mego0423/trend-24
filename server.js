@@ -534,6 +534,8 @@ engine.warmImageCache()
   .then(() => summary.loadArchive().catch(() => {}))
   .then(() => engine.runCycle(state))
   .then(() => setInterval(() => engine.runCycle(state), Math.max(3, REFRESH_MIN) * 60 * 1000))
+  // ٢٨ ديسمبر: مؤقت نشر مستقل كل ٣٠ دقيقة، بره مسار الجمع — عشان بطء الدورة مايوقفش النشر
+  .then(() => setInterval(() => engine.publishNow(state, '[timer]'), Math.max(5, Number(process.env.PUBLISH_EVERY_MIN || 30)) * 60 * 1000))
 ;
 
 process.on('SIGTERM', () => server.close(() => process.exit(0)));

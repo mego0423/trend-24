@@ -61,6 +61,28 @@ async function withTimeoutRetry(fn, label, tries = 3) {
   }
   throw last;
 }
+const DATA_REPO = process.env.STATE_REPO || '';
+const DATA_BRANCH = process.env.STATE_BRANCH || 'main';
+const DATA_RAW = 'https://raw.githubusercontent.com/' + DATA_REPO + '/' + DATA_BRANCH;
+
+// ٢٨ ديسمبر: قراءة أيام التصحيح من raw (أسرع وأخف من contents API، ومابتحسبش على
+// حصة الـAPI). ملف اليوم نفسه (srcDay) بيفضل من الـAPI عشان الطزاجة، لأن ده اللي
+// بيتنشر للزوار.
+function readDayRaw(name) {
+  return withTimeoutRetry(async () => {
+    if (DATA_REPO) {
+      try {
+        const r = await fetch(DATA_RAW + '/' + name + '?t=' + Date.now(), {
+          headers: { 'user-agent': 'trend-24-publisher' },
+          signal: AbortSignal.timeout(API_TIMEOUT_MS),
+        });
+        if (r.ok) return { text: await r.text(), raw: true };
+      } catch (e) { /* بنرجع للـAPI */ }
+    }
+    return store.ghGetFile(name);
+  }, 'read ' + name);
+}
+
 function readDay(name) {
   return withTimeoutRetry(() => store.ghGetFile(name), 'read ' + name);
 }
@@ -247,7 +269,7 @@ async function publish(data, opts) {
   for (const d of extra) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d)) || d === srcDay) continue;
     try {
-      const got = await readDay('articles/' + d + '.json');
+      const got = await readDayRaw('articles/' + d + '.json');
       if (got && got.text) { files['archive/' + d + '.json'] = got.text; publishedDays.push(d); }
     } catch (e) { console.warn('[publish] day ' + d + ': ' + e.message); }
     await new Promise((r) => setTimeout(r, 150)); // بالترتيب وبهدوء: raw بتحدد الطلبات الكتير

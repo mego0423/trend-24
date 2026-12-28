@@ -170,4 +170,26 @@ async function runCycle(state, opts) {
 }
 
 
-module.exports = { warmImageCache, gateVerify, gateFill, needsImage, runCycle };
+// ٢٨ ديسمبر: النشر بقى له مؤقت مستقل. قبل كده كان بيتنادى في آخر الدورة بس، ولما
+// الدورة بقت ٥–٩ دقايق النشر اتأخر/فشل. المنطق نفسه ما اتغيرش: نفس publisher.publish
+// ونفس الحصة (PUBLISH_MINUTES) جوّاه.
+let publishing = false;
+async function publishNow(state, reason) {
+  if (publishing) return { skipped: 'busy' };
+  if (!state || !state.data) return { skipped: 'no-data' };
+  publishing = true;
+  try {
+    const extraDays = (summary.editorialApplied ? summary.editorialApplied() : []).map((x) => x.day).filter(Boolean);
+    const r = await publisher.publish(state.data, { extraDays, full: !state.__publishedOnce });
+    state.__publishedOnce = true;
+    if (r && (r.commit || r.skipped)) console.log('[publish] ' + (reason ? reason + ' ' : '') + JSON.stringify(r));
+    return r;
+  } catch (e) {
+    console.warn('[publish] ' + String((e && e.message) || e));
+    return { error: String((e && e.message) || e) };
+  } finally {
+    publishing = false;
+  }
+}
+
+module.exports = { warmImageCache, gateVerify, gateFill, needsImage, runCycle, publishNow };
