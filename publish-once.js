@@ -48,6 +48,30 @@ async function main() {
     console.log('[publish-once] skipped: آخر كوميت أرشيف عمره ' + ageMin + ' دقيقة (الحد ' + EVERY_MIN + ')');
     return;
   }
+  // ٢٨ ديسمبر: الإعدادات الحقيقية (hiddenPages) لازم تكون محمّلة قبل النشر.
+  // تشغيلة ٣٤٠f190 كتبت site.json بـhiddenPages فاضية (النسخة المحلية)،
+  // فالإخفاءات اختفت من الموقع العام. بنقراها من ريبو الحالة الأول،
+  // ولو النسخة المحلية أقل من المنشور، بنقف بدل ما نمسح.
+  try {
+    const store = require('./store');
+    let remoteHides = 0;
+    try {
+      const sr = await fetch('https://raw.githubusercontent.com/' + REPO + '/main/archive/site.json?t=' + Date.now(), {
+        headers: { 'user-agent': 'trend-24-publish-once' },
+      });
+      if (sr.ok) { const sj = await sr.json(); remoteHides = (sj.hiddenPages || []).length; }
+    } catch (e) { remoteHides = -1; }
+    const ok = await store.hydrate();
+    const localHides = (store.load().hiddenPages || []).length;
+    console.log('[publish-once] state hydrate=' + ok + ' hiddenPages محلي=' + localHides + ' منشور=' + remoteHides);
+    if (remoteHides > 0 && localHides < remoteHides) {
+      console.error('[publish-once] الإعدادات مش متزامنة — مش هنشر عشان ما نمسحش الإخفاءات');
+      process.exit(1);
+    }
+  } catch (e) {
+    console.error('[publish-once] قراءة الإعدادات فشلت: ' + String((e && e.message) || e));
+    process.exit(1);
+  }
   // ٢٨ ديسمبر: تطبيق نصوص المحرر على ملفات الأيام قبل النشر — بنفس دالة المحرك
   // (summary.applyEditorialNow) عشان النتيجة تبقى زي ما المحرك بيعمل بالظبط.
   try {
