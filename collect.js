@@ -62,6 +62,17 @@ async function unwrapGNews(link) {
   if (!out) {
     dbg = 'no-fetch';
     try {
+      // الأول: خريطة الوايك
+      const map = await loadGnMap();
+      const raw = map[s] || map[seg] || '';
+      const mapped = typeof raw === 'string' ? raw : String((raw && raw.u) || '');
+      if (mapped) { out = mapped; metrics.bump('gnewsMapHit'); }
+    } catch (e) { /* الخريطة مش متاحة: بنكمل للطلب المباشر */ }
+    if (out) {
+      gnewsCache.set(s, out);
+      return out;
+    }
+    try {
       const res = await fetch(s, {
         redirect: 'follow',
         headers: { 'user-agent': UA, 'accept-language': 'ar,en;q=0.8' },
@@ -98,9 +109,52 @@ async function unwrapGNews(link) {
   if (!out) {
     metrics.bump('gnewsUnwrapFail');
     metrics.bump('reason', 'gnfail:' + (typeof dbg === 'string' ? dbg : 'x'));
+    noteWanted(s);
     console.warn('[collect] لينك جوجل نيوز اتأجل (مش اتحذف) — العنصر هيترجع الدورة الجاية: ' + s.slice(0, 90));
   }
   return out;
+}
+
+// ---------- خريطة فك لينكات جوجل نيوز (٢٨ ديسمبر) ----------
+// جوجل بتحجب batchexecute من IP ريندر: ٧٧ محاولة، ٧٧ منهم 429.
+// الحل: الوايك بتاعي بيفك اللينكات من IP تاني ويكتب gnews-map.json في ريبو
+// الحالة، والمحرك بيقرا الخريطة الأول. اللي مش في الخريطة بيتأجل (مش بيتشال)
+// وبيتكتب في gnews-wanted.json عشان الوايك يفكه.
+const store = require('./store');
+let gnMap = null;
+let gnMapAt = 0;
+const GN_MAP_TTL = 5 * 60 * 1000;
+const gnWanted = new Set();
+let gnWantedDirty = false;
+let gnWantedSaving = null;
+
+async function loadGnMap(force) {
+  if (!force && gnMap && Date.now() - gnMapAt < GN_MAP_TTL) return gnMap;
+  try {
+    const f = await store.ghGetFile('gnews-map.json');
+    const j = f && f.text ? JSON.parse(f.text) : {};
+    gnMap = j && typeof j === 'object' && !Array.isArray(j) ? j : {};
+    gnMapAt = Date.now();
+  } catch (e) { if (!gnMap) gnMap = {}; }
+  return gnMap;
+}
+
+async function flushWanted() {
+  if (!gnWantedDirty || gnWantedSaving) return;
+  if (!store.durable || !store.durable().configured) return;
+  gnWantedDirty = false;
+  const body = JSON.stringify([...gnWanted]);
+  gnWantedSaving = store.ghPutFile('gnews-wanted.json', body, 'gnews wanted')
+    .catch(() => { gnWantedDirty = true; })
+    .finally(() => { gnWantedSaving = null; });
+  return gnWantedSaving;
+}
+
+function noteWanted(link) {
+  if (!link || gnWanted.has(link) || gnWanted.size > 250) return;
+  gnWanted.add(link);
+  gnWantedDirty = true;
+  if (gnWanted.size % 10 === 0) flushWanted();
 }
 
 async function fetchText(url, opts = {}) {
