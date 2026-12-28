@@ -18,6 +18,19 @@ let cur = blank(dayKey());
 let dirty = false;
 let saving = null;
 let ready = false;
+// ٢٨ ديسمبر: الحفظ كل دقيقة كان بيولّد PUT كل ما عدّاد يتغير، وكل فشل بيحجز
+// اتصال ٣٠ ثانية مع api.github.com (نفس العطل اللي أوقف النشر). بقى كل ٥ دقايق،
+// وبعد كل فشل بنبعد (٢ / ٥ / ١٥ دقيقة) بدل ما نعيد كل دقيقة.
+const SAVE_EVERY_MS = 5 * 60 * 1000;
+const BACKOFF_MIN = [2, 5, 15];
+let failStreak = 0;
+let timer = null;
+function scheduleNext() {
+  const ms = failStreak ? BACKOFF_MIN[Math.min(failStreak - 1, BACKOFF_MIN.length - 1)] * 60000 : SAVE_EVERY_MS;
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => { save(false); }, ms);
+  if (timer.unref) timer.unref();
+}
 
 function roll() {
   const k = dayKey();
@@ -43,15 +56,16 @@ function bump(key, sub) {
 }
 
 async function save(force) {
-  if (!dirty && !force) return;
-  if (!store.durable || !store.durable().configured) { dirty = false; return; }
+  if (!dirty && !force) { scheduleNext(); return; }
+  if (!store.durable || !store.durable().configured) { dirty = false; scheduleNext(); return; }
   if (saving) return saving;
   dirty = false;
   const body = JSON.stringify(cur, null, 1);
   const day = cur.day;
   saving = store.ghPutFile('metrics/' + day + '.json', body, 'metrics ' + day)
-    .catch((e) => { dirty = true; console.warn('[metrics] حفظ فشل: ' + e.message); })
-    .finally(() => { saving = null; });
+    .then(() => { failStreak = 0; })
+    .catch((e) => { dirty = true; failStreak++; console.warn('[metrics] حفظ فشل (' + failStreak + '): ' + e.message); })
+    .finally(() => { saving = null; scheduleNext(); });
   return saving;
 }
 
@@ -80,7 +94,7 @@ async function init() {
   } catch (e) {
     console.warn('[metrics] قراءة عدّادات اليوم: ' + e.message);
   }
-  setInterval(() => save(false), 60 * 1000).unref();
+  scheduleNext();
   save(false);
 }
 

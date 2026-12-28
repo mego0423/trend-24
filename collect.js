@@ -25,6 +25,27 @@ function embeddedUrl(seg) {
   }
   return '';
 }
+// ٢٨ ديسمبر: جوجل شالت data-n-au من صفحة المقال، والـbase64 مبقى جواه اللينك.
+// الطريق اللي بيفضل شغال: التوقيع (data-n-a-sg) والتوقيت (data-n-a-ts) اللي في
+// الصفحة، وبيهم طلب واحد لـbatchexecute بيرجع لينك الناشر الأصلي.
+// اتقاس على ٥ لينكات من الفيد الحي: ٥/٥ رجعوا في ~١٥٠ مللي.
+async function gnBatch(id, sg, ts) {
+  try {
+    const inner = JSON.stringify(['garturlreq', [['X', 'X', ['X', 'X'], null, null, 1, 1, 'EG:ar', null, 1, null, null, null, null, null, 0, 1], 'X', 'X', 1, [1, 1, 1], 1, 1, null, 0, 0, null, 0], id, Number(ts), sg]);
+    const freq = JSON.stringify([[['Fbv4je', inner, null, 'generic']]]);
+    const r = await fetch('https://news.google.com/_/DotsSplashUi/data/batchexecute', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8', 'user-agent': UA },
+      body: 'f.req=' + encodeURIComponent(freq),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) return '';
+    const txt = await r.text();
+    const m = txt.match(/https?:\/\/(?!news\.google\.com)[^\\"\s]+/);
+    return m ? m[0] : '';
+  } catch (e) { return ''; }
+}
+
 async function unwrapGNews(link) {
   const s = String(link || '');
   if (!/news\.google\.com\/(rss\/)?articles\//i.test(s)) return /news\.google\.com/i.test(s) ? '' : s;
@@ -44,10 +65,20 @@ async function unwrapGNews(link) {
       const fin = String(res.url || '');
       if (fin && !/news\.google\.com/i.test(fin)) out = fin;
       else {
-        const html = (await res.text()).slice(0, 200000);
-        const m = html.match(/data-n-au="(https?:\/\/[^"]+)"/i) ||
-          html.match(/https?:\/\/(?!news\.google\.com|www\.google\.com|googleusercontent\.com)[^"'\\ ]+/i);
-        if (m) out = String(m[1] || m[0]).replace(/&amp;/g, '&');
+        // ٢٨ ديسمبر: التوقيع بيقعد عند ~٦٣١ ألف حرف في صفحة المقال، وكان القطع عند
+        // ٢٠٠ ألف بيقصّه قبل ما نوصله — وده اللي كان بيخلي الفك يفشل ١٠٠٪.
+        const html = (await res.text()).slice(0, 800000);
+        const sg = (html.match(/data-n-a-sg="([^"]+)"/) || [])[1] || '';
+        const ts = (html.match(/data-n-a-ts="([^"]+)"/) || [])[1] || '';
+        if (sg && ts) {
+          const got = await gnBatch(seg, sg, ts);
+          if (got) { out = got; metrics.bump('gnewsBatchOk'); }
+        }
+        if (!out) {
+          const m = html.match(/data-n-au="(https?:\/\/[^"]+)"/i) ||
+            html.match(/https?:\/\/(?!news\.google\.com|www\.google\.com|googleusercontent\.com)[^"'\\ ]+/i);
+          if (m) out = String(m[1] || m[0]).replace(/&amp;/g, '&');
+        }
       }
     } catch (e) { out = ''; }
   }
