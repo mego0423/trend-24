@@ -4,6 +4,51 @@ const images = require('./images');
 
 const itemKey = (kind, title) => kind + '|' + String(title || '').trim();
 
+// سطر مصدر الصورة: يتكتب من دومين الصورة نفسها، مش من اسم مصدر الخبر.
+// ٢٧ ديسمبر: كان بيكتب اسم مصدر الصفحة، فصورة من الشروق كانت بتتكتب «بوابة الأهرام».
+// القاعدة: لو الصورة من نفس دومين الخبر نكتب اسم المصدر، ولو من دومين معروف نكتب اسمه،
+// ولو مش معروف مفيش اسم بيتكتب خالص وبيتحول لـ«صورة توضيحية».
+const IMG_HOSTS = {
+  'wikimedia.org': 'ويكيميديا',
+  'wikipedia.org': 'ويكيميديا',
+  'youm7.com': 'اليوم السابع',
+  'shorouknews.com': 'بوابة الشروق',
+  'ahram.org.eg': 'بوابة الأهرام',
+  'almasryalyoum.com': 'المصري اليوم',
+  'masrawy.com': 'مصراوي',
+  'elwatannews.com': 'الوطن',
+  'cnn.io': 'CNN عربي',
+  'bbci.co.uk': 'BBC',
+  'aljazeera.net': 'الجزيرة نت',
+  'okaz.com.sa': 'عكاظ',
+  'arabhardware.net': 'عرب هاردوير',
+  'yimg.com': 'Yahoo',
+  'ytimg.com': 'يوتيوب',
+  'skynewsarabia.com': 'سكاي نيوز عربية',
+  'copts-united.com': 'أقباط يونايتد',
+  'gstatic.com': 'جوجل',
+  'googleusercontent.com': 'جوجل',
+};
+function hostOf(u) {
+  try { return String(new URL(String(u || '')).hostname || '').toLowerCase().replace(/^www\./, ''); } catch { return ''; }
+}
+function registrable(h) {
+  const p = String(h || '').split('.').filter(Boolean);
+  if (p.length < 2) return p.join('.');
+  const two = p.slice(-2).join('.');
+  return /^(co|com|org|net|gov|edu)\.[a-z]{2}$/.test(two) ? p.slice(-3).join('.') : two;
+}
+function imgCredit(it, img) {
+  const h = hostOf(img);
+  if (!h) return '';
+  const srcHost = hostOf(it.sourceUrl || it.url);
+  if (srcHost && registrable(srcHost) === registrable(h)) return String(it.source || '').trim();
+  for (const k of Object.keys(IMG_HOSTS)) {
+    if (h === k || h.endsWith('.' + k)) return IMG_HOSTS[k];
+  }
+  return '';
+}
+
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -1163,6 +1208,7 @@ function renderArticle(it, cfg, opts) {
   const relNews = (it.news || []).filter((n) => n && n.title && n.url);
   const bodyHtml = (hook ? `<p class="hookline">${esc(hook)}</p>` : '') + (rest ? `<p>${esc(rest)}</p>` : '');
   const img = /^https?:/.test(String(it.image || '')) ? it.image : '';
+  const credit = img ? imgCredit(it, img) : '';
   const ogImg = img || (SITE + '/og.jpg');
   let when = '';
   try {
@@ -1229,7 +1275,7 @@ ${img ? '' : `<meta property="og:image:type" content="image/jpeg">
   </div>
 
   ${img ? `<img class="artimg" src="${esc(img)}" alt="" loading="eager" referrerpolicy="no-referrer">
-  <p class="artcredit">الصورة من ${esc(it.source || 'المصدر')}</p>` : ''}
+  <p class="artcredit">${credit ? 'الصورة من ' + esc(credit) : 'صورة توضيحية'}</p>` : ''}
 
   <div class="artbody">${bodyHtml}</div>
 
