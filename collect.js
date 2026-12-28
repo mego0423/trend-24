@@ -135,7 +135,11 @@ async function loadGnMap(force) {
     const j = f && f.text ? JSON.parse(f.text) : {};
     gnMap = j && typeof j === 'object' && !Array.isArray(j) ? j : {};
     gnMapAt = Date.now();
-  } catch (e) { if (!gnMap) gnMap = {}; }
+    metrics.bump('reason', 'gnmap:ok:' + Object.keys(gnMap).length);
+  } catch (e) {
+    if (!gnMap) gnMap = {};
+    metrics.bump('reason', 'gnmap:err:' + String((e && e.message) || e).slice(0, 40));
+  }
   return gnMap;
 }
 
