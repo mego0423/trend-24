@@ -249,18 +249,38 @@ async function publish(data, opts) {
     });
     entries.push({ path: p, mode: '100644', type: 'blob', sha: blob.sha });
   }
-  const newTree = await api('/repos/' + CODE_REPO + '/git/trees', {
-    method: 'POST',
-    body: JSON.stringify({ base_tree: head.commit.tree.sha, tree: entries }),
-  });
-  const commit = await api('/repos/' + CODE_REPO + '/git/commits', {
-    method: 'POST',
-    body: JSON.stringify({ message: 'archive ' + day + ' ' + new Date().toISOString().slice(11, 19) + 'Z', tree: newTree.sha, parents: [head.sha] }),
-  });
-  await api('/repos/' + CODE_REPO + '/git/refs/heads/' + CODE_BRANCH, {
-    method: 'PATCH',
-    body: JSON.stringify({ sha: commit.sha }),
-  });
+  // ٢٨ ديسمبر: main بيتحرك تحت إيدينا. عامل الشروح بيكتب editorial.json كل دقيقة،
+  // فبين ما بنقرا head ونعمل PATCH للـref، الفروع بتبقى مش fast-forward وجيتهاب بيرفض
+  // بـ422 — والنشر كان بيقف بالكامل (اتقاس ٢٨ ديسمبر: ٨٤ دقيقة من غير كوميت أرشيف).
+  // الحل: إعادة قراءة head وبناء كوميت جديد عليه، مرتين كحد أقصى، وبعدها خطأ واضح.
+  const msg = 'archive ' + day + ' ' + new Date().toISOString().slice(11, 19) + 'Z';
+  let curHead = head;
+  let commit = null;
+  for (let attempt = 0; attempt <= 2; attempt++) {
+    const newTree = await api('/repos/' + CODE_REPO + '/git/trees', {
+      method: 'POST',
+      body: JSON.stringify({ base_tree: curHead.commit.tree.sha, tree: entries }),
+    });
+    commit = await api('/repos/' + CODE_REPO + '/git/commits', {
+      method: 'POST',
+      body: JSON.stringify({ message: msg, tree: newTree.sha, parents: [curHead.sha] }),
+    });
+    try {
+      await api('/repos/' + CODE_REPO + '/git/refs/heads/' + CODE_BRANCH, {
+        method: 'PATCH',
+        body: JSON.stringify({ sha: commit.sha }),
+      });
+      break;
+    } catch (e) {
+      const race = /^github 422 .*(not a fast forward)/i.test(String((e && e.message) || ''));
+      if (!race || attempt === 2) {
+        console.error('[publish] فشل تثبيت الكوميت بعد ' + (attempt + 1) + ' محاولة: ' + String((e && e.message) || e).slice(0, 200));
+        throw e;
+      }
+      console.warn('[publish] main اتحرك تحت إيدينا (422 not a fast forward) — بنقرا head تاني ونعيد، محاولة ' + (attempt + 2));
+      curHead = await api('/repos/' + CODE_REPO + '/commits/' + CODE_BRANCH);
+    }
+  }
   lastCommitAt = Date.now();
   return { commit: commit.sha, changed, srcDay, editorialDays: edDays.length, days: publishedDays.length, daysChanged: changed.filter((x) => /^archive\/\d{4}-\d{2}-\d{2}\.json$/.test(x)).length, shaChanged: shaChanged.length, shaDays: shaChanged.slice(0, 5) };
 }
