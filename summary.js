@@ -633,6 +633,7 @@ async function editorialDayOf(id) {
 // (بنجيب سجله من الأرشيف بالـid). اللي مش موجود في الأرشيف خالص بيتسجل كـmissing-record
 // بدل ما يتساب من غير ما حد يعرف.
 let editorialBusy = null;
+let editorialOffset = 0;   // نقطة بداية التطبيق، بتلف كل pass
 async function applyEditorial() {
   if (editorialBusy) return editorialBusy;
   editorialBusy = (async () => {
@@ -640,7 +641,13 @@ async function applyEditorial() {
     try { await refreshEditorial(); } catch (e) {}
     let applied = 0;
     const startedAt = Date.now();
-    for (const [id, text] of Object.entries(EDITORIAL)) {
+    // ٢٨ ديسمبر: الـpass كان بيبدأ دايمًا من أول المفتاح، فالمفاتيح اللي في الآخر
+    // عمرها ما بتاخد دور لما الميزانية تخلص (اتقاس: 1x027pw مستني ٣٧٥ دقيقة).
+    // بنلف نقطة البداية كل pass عشان الكل ياخد فرصته.
+    const all = Object.entries(EDITORIAL);
+    const offset = all.length ? (editorialOffset++ % all.length) : 0;
+    const ordered = all.slice(offset).concat(all.slice(0, offset));
+    for (const [id, text] of ordered) {
       if (Date.now() - startedAt > EDITORIAL_MAX_MS) { pushEditorialSkip(id, 'cycle-budget'); continue; }
       const want = String(text || '').trim();
       if (!want) continue;
