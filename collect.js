@@ -51,10 +51,11 @@ async function unwrapGNews(link) {
   if (!/news\.google\.com\/(rss\/)?articles\//i.test(s)) return /news\.google\.com/i.test(s) ? '' : s;
   if (gnewsCache.has(s)) return gnewsCache.get(s);
   let out = '';
+  let dbg = 'pre';
   const seg = (s.match(/articles\/([^?#]+)/i) || [])[1] || '';
   out = embeddedUrl(seg);
   if (!out) {
-    let dbg = 'no-fetch';
+    dbg = 'no-fetch';
     try {
       const res = await fetch(s, {
         redirect: 'follow',
@@ -91,6 +92,7 @@ async function unwrapGNews(link) {
   gnewsCache.set(s, out);
   if (!out) {
     metrics.bump('gnewsUnwrapFail');
+    metrics.bump('reason', 'gnfail:' + (typeof dbg === 'string' ? dbg : 'x'));
     console.warn('[collect] لينك جوجل نيوز مااتفكش — العنصر اتشال: ' + s.slice(0, 90));
   }
   return out;
