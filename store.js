@@ -5,7 +5,9 @@ const crypto = require('crypto');
 
 // 24 Dec: every GitHub request gets a deadline. Without one, a single hung
 // call holds the whole cycle (and the archive load) open.
-const GH_TIMEOUT_MS = Math.max(2000, Number(process.env.GH_TIMEOUT_MS || 8000));
+// 28 Dec: 8s was too tight — publishing died on `aborted due to timeout` at 13:11Z
+// and the archive stayed unpublished for 70+ minutes. 30s by default now.
+const GH_TIMEOUT_MS = Math.max(2000, Number(process.env.GH_TIMEOUT_MS || 30000));
 
 const DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const FILE = path.join(DIR, 'config.json');

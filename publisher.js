@@ -36,17 +36,49 @@ function blobSha(text) {
   return crypto.createHash('sha1').update('blob ' + b.length + '\0').update(b).digest('hex');
 }
 
+// ٢٨ ديسمبر: النشر اتوقف ٧٠ دقيقة لأن نداء جيت هاب ضرب مهلة
+// ([publish] The operation was aborted due to timeout) والمحاولة اللي بعدها
+// لقت نفسها في نافذة الحصة فمافيش كوميت. المهلة بقت 45 ثانية، وأي مهلة
+// أو خطأ شبكة بيتعاد مرتين (٣ محاولات)، وبعدها خطأ واضح في اللوج.
+// منطق النشر نفسه ما اتغيرش: 422 «not a fast forward» ليه مساره الخاص تحت.
+const API_TIMEOUT_MS = Math.max(5000, Number(process.env.PUBLISH_API_TIMEOUT_MS || 45000));
+function isTimeoutErr(e) {
+  return /aborted due to timeout|etimedout|eai_again|econnreset|socket hang up|fetch failed|network/i.test(String((e && e.message) || e));
+}
+async function withTimeoutRetry(fn, label, tries = 3) {
+  let last = null;
+  for (let i = 0; i < tries; i++) {
+    try { return await fn(); } catch (e) {
+      last = e;
+      if (!isTimeoutErr(e)) break;
+      if (i === tries - 1) break;
+      console.warn('[publish] ' + label + ' انتهت المدة — إعادة محاولة ' + (i + 2) + '/' + tries);
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+  if (isTimeoutErr(last)) {
+    console.error('[publish] ' + label + ' فشل بعد ' + tries + ' محاولة (مهلة/شبكة): ' + String((last && last.message) || last).slice(0, 200));
+  }
+  throw last;
+}
+function readDay(name) {
+  return withTimeoutRetry(() => store.ghGetFile(name), 'read ' + name);
+}
+
 async function api(path, opts) {
-  const r = await fetch('https://api.github.com' + path, Object.assign({
-    headers: {
-      authorization: 'Bearer ' + CODE_TOKEN,
-      accept: 'application/vnd.github+json',
-      'user-agent': 'trend-24-publisher',
-      'content-type': 'application/json',
-    },
-  }, opts || {}));
-  if (!r.ok) throw new Error('github ' + r.status + ' ' + path + ' ' + (await r.text()).slice(0, 120));
-  return r.json();
+  return withTimeoutRetry(async () => {
+    const r = await fetch('https://api.github.com' + path, Object.assign({
+      headers: {
+        authorization: 'Bearer ' + CODE_TOKEN,
+        accept: 'application/vnd.github+json',
+        'user-agent': 'trend-24-publisher',
+        'content-type': 'application/json',
+      },
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    }, opts || {}));
+    if (!r.ok) throw new Error('github ' + r.status + ' ' + path + ' ' + (await r.text()).slice(0, 120));
+    return r.json();
+  }, 'github ' + path.split('?')[0]);
 }
 
 async function rawJson(name) {
@@ -91,7 +123,7 @@ function publishedOnly(data, index) {
 async function publish(data, opts) {
   if (!CODE_TOKEN) return { skipped: 'no token' };
   const day = dayKey();
-  let todayFile = await store.ghGetFile('articles/' + day + '.json');
+  let todayFile = await readDay('articles/' + day + '.json');
   // نص الليل (٢٣ ديسمبر): ملف النهاردة ممكن يبقى لسه مش موجود، لأن المحرك لسه
   // ما كتبش أول صفحة بعد منتصف الليل. زمان كنا بنوقف الدورة كلها ساعتها،
   // فالأرشيف والفيد يتجمدوا لحد ما المحرك يرجع. دلوقت بننشر آخر يوم موجود.
@@ -107,7 +139,7 @@ async function publish(data, opts) {
     } catch (e) { console.warn('[publish] list: ' + e.message); }
     if (!latest) return { skipped: 'no archive for ' + day + ' and no earlier day' };
     srcDay = latest;
-    todayFile = await store.ghGetFile('articles/' + srcDay + '.json');
+    todayFile = await readDay('articles/' + srcDay + '.json');
     if (!todayFile || !todayFile.text) return { skipped: 'no archive for ' + srcDay };
     console.log('[publish] no file for ' + day + ' yet - publishing ' + srcDay + ' instead');
   }
@@ -194,7 +226,7 @@ async function publish(data, opts) {
         await new Promise((r) => setTimeout(r, ED_RETRY_MS));
       }
       try {
-        const fresh = await store.ghGetFile('articles/' + srcDay + '.json');
+        const fresh = await readDay('articles/' + srcDay + '.json');
         if (fresh && fresh.text && fresh.text !== today) {
           today = fresh.text;
           files['archive/' + srcDay + '.json'] = today;
@@ -215,7 +247,7 @@ async function publish(data, opts) {
   for (const d of extra) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d)) || d === srcDay) continue;
     try {
-      const got = await store.ghGetFile('articles/' + d + '.json');
+      const got = await readDay('articles/' + d + '.json');
       if (got && got.text) { files['archive/' + d + '.json'] = got.text; publishedDays.push(d); }
     } catch (e) { console.warn('[publish] day ' + d + ': ' + e.message); }
     await new Promise((r) => setTimeout(r, 150)); // بالترتيب وبهدوء: raw بتحدد الطلبات الكتير
