@@ -744,6 +744,13 @@ async function collect() {
     return Promise.race([job, cap]);
   }, 0);
 
+  // ٢٨ ديسمبر: قياس بس — بنطبع أبطأ المصادر والمراحل في الدورة عشان نعرف الـ٣٠٠ ثانية
+  // رايحة فين. مفيش تغيير في السلوك.
+  try {
+    const slow = health.slice().sort((a, b) => b.ms - a.ms).slice(0, 10);
+    console.log('[timing] أبطأ ١٠: ' + slow.map((h) => h.name + '=' + h.ms + 'ms' + (h.ok ? '' : '(فشل)')).join(' | '));
+  } catch (e) {}
+
   return {
     updatedAt: Date.now(),
     egypt: egyptAr,
