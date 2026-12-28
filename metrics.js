@@ -11,7 +11,7 @@ function dayKey(d) {
 }
 
 function blank(day) {
-  return { day, imgOk: 0, imgBad: 0, imgNoFind: 0, engineFail: {}, reasons: {}, pauses: 0, restarts: 0 };
+  return { day, imgOk: 0, imgBad: 0, imgNoFind: 0, gnewsMapHit: 0, gnewsUnwrapFail: 0, gnewsBatchOk: 0, engineFail: {}, reasons: {}, pauses: 0, restarts: 0 };
 }
 
 let cur = blank(dayKey());
@@ -83,6 +83,10 @@ async function init() {
           cur.imgOk = prev.imgOk || 0;
           cur.imgBad = prev.imgBad || 0;
           cur.imgNoFind = prev.imgNoFind || 0;
+          // ٢٨ ديسمبر: عدّادات فك جوجل نيوز كانت بتتصفّر مع كل قيام — بقت محفوظة
+          cur.gnewsMapHit = prev.gnewsMapHit || 0;
+          cur.gnewsUnwrapFail = prev.gnewsUnwrapFail || 0;
+          cur.gnewsBatchOk = prev.gnewsBatchOk || 0;
           cur.pauses = prev.pauses || 0;
           cur.reasons = prev.reasons || {};
           cur.engineFail = prev.engineFail || {};
