@@ -37,7 +37,9 @@ async function unwrapGNews(link) {
       const res = await fetch(s, {
         redirect: 'follow',
         headers: { 'user-agent': UA, 'accept-language': 'ar,en;q=0.8' },
-        signal: AbortSignal.timeout(8000),
+        // ٢٨ ديسمبر: ٨ ثواني × عشرات العناصر كانت بتخلي الدورة ٥ دقايق. مهلة قصيرة
+        // ومحاولة واحدة، والعنصر بيتشال زي ما هو لو مااتفكش.
+        signal: AbortSignal.timeout(4000),
       });
       const fin = String(res.url || '');
       if (fin && !/news\.google\.com/i.test(fin)) out = fin;
