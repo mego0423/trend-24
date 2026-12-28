@@ -24,13 +24,6 @@ async function gh(path) {
 
 async function main() {
   if (!TOKEN) { console.error('[publish-once] مفيش توكن'); process.exit(1); }
-<<<<<<< Updated upstream
-  let data = null;
-  try {
-    data = JSON.parse(fs.readFileSync('archive/feed.json', 'utf8'));
-  } catch (e) {
-    console.error('[publish-once] مفيش archive/feed.json: ' + e.message);
-=======
   // ٢٨ ديسمبر: الفيد بيتقرا من الريبو نفسه (main) مش من نسخة الشيك أوت المحلية —
   // النسخة المحلية كانت قديمة، وكوميت 9ebbc24 نشرها ووقّع الفيد (egypt من ٥ لـ٢).
   let data = null;
@@ -45,7 +38,6 @@ async function main() {
   }
   if (!data) {
     console.error('[publish-once] مفيش فيد (لا من الريبو ولا محلي)');
->>>>>>> Stashed changes
     process.exit(1);
   }
   // بوّابة الحصة: نفس فكرة PUBLISH_MINUTES، بس هنا لأن كل تشغيل عملية جديدة
