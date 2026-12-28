@@ -1702,6 +1702,15 @@ function decorateTrends(data) {
   return data;
 }
 
+// ٢٨ ديسمبر: للناشر المستقل (publish-once.js) — بيطبّق نصوص المحرر على ملفات الأيام
+// ويحفظها بنفس منطق المحرك بالظبط (نفس applyEditorial ونفس flush). مفيش منطق جديد.
+async function applyEditorialNow() {
+  await loadArchive();
+  const n = await applyEditorial();
+  if (n) await flush();
+  return n;
+}
+
 module.exports = {
   __groundedTrend: groundedTrend,
   __groundedTrendStrict: groundedTrendStrict,
@@ -1716,6 +1725,7 @@ module.exports = {
   __isSearchPageUrl: isSearchPageUrl,
   __thinReason: thinReason,
   applyEditorial,
+  applyEditorialNow,
   editorialSkips: () => editorialSkips.slice(-40).map((x) => ({ id: x.id, why: x.why, named: x.named, at: x.at })),
   editorialApplied: () => editorialApplied.slice(-20),
   __isXItem: isXItem,

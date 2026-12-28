@@ -48,6 +48,15 @@ async function main() {
     console.log('[publish-once] skipped: آخر كوميت أرشيف عمره ' + ageMin + ' دقيقة (الحد ' + EVERY_MIN + ')');
     return;
   }
+  // ٢٨ ديسمبر: تطبيق نصوص المحرر على ملفات الأيام قبل النشر — بنفس دالة المحرك
+  // (summary.applyEditorialNow) عشان النتيجة تبقى زي ما المحرك بيعمل بالظبط.
+  try {
+    const S = require('./summary');
+    const applied = await S.applyEditorialNow();
+    console.log('[publish-once] editorial applied: ' + applied);
+  } catch (e) {
+    console.error('[publish-once] تطبيق المحرر فشل: ' + String((e && e.message) || e));
+  }
   const r = await publisher.publish(data, { extraDays: [] });
   console.log('[publish-once] ' + JSON.stringify(r));
 }
