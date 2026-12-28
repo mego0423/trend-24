@@ -669,6 +669,38 @@ async function applyEditorial() {
   try { return await editorialBusy; } finally { editorialBusy = null; }
 }
 
+// ٢٨ ديسمبر: تعديلات المحرر كانت بتتطبق مرة واحدة بس — جوه loadArchive عند بداية العملية.
+// فأي مفتاح بيتكتب على main بعد الـrestart كان بيفضل من غير أثر على الصفحة لحد الـrestart
+// اللي بعده. اتقاس ٢٨ ديسمبر: 1uv1lxe و0fhsx3s و0kvk77n اتكتبوا ١٠:٢٨Z والعملية بدأت ٠٩:٥٣Z،
+// فالسجل المنشور فضل بالنص القديم (v=2، ٢٥٩ حرف) رغم إن المحرر عنده ٦٣١/٤٧٥/٦٦٨.
+// بنعيد التطبيق كل دقيقة (وسحب الملف نفسه بيتحدد بـEDITORIAL_REFRESH_MS)، وبناخد حفظ
+// لليوم اللي اتغيّر عشان الناشر يشوفه.
+const ED_TICK_MS = Math.max(30000, Number(process.env.EDITORIAL_TICK_MS || 60000));
+let lastEdTickAt = 0;
+let edTickBusy = null;
+async function editorialTick() {
+  if (!archiveReady) return 0;                        // loadArchive بيطبقها أول مرة بنفسه
+  if (Date.now() - lastEdTickAt < ED_TICK_MS) return 0;
+  if (edTickBusy) return edTickBusy;
+  lastEdTickAt = Date.now();
+  edTickBusy = (async () => {
+    const n = await applyEditorial();
+    if (n) {
+      console.log('[editorial] تطبيق متكرر: ' + n + ' نص من غير restart');
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(flush, 15000);
+    }
+    return n;
+  })();
+  try { return await edTickBusy; } finally { edTickBusy = null; }
+}
+let edTimer = null;
+function startEditorialTicker() {
+  if (edTimer) return;
+  edTimer = setInterval(() => { editorialTick().catch(() => {}); }, ED_TICK_MS);
+  if (edTimer.unref) edTimer.unref();
+}
+
 let archiveLoading = null;
 async function loadArchive() {
   if (archiveReady) return;
@@ -701,6 +733,7 @@ async function loadArchive() {
     console.warn('[articles] قراءة الأرشيف فشلت: ' + e.message);
   }
   archiveReady = true;
+  startEditorialTicker();
   })();
   try { await archiveLoading; } finally { archiveLoading = null; }
 }
@@ -1142,6 +1175,8 @@ let lastPauseLog = 0;
 async function pump() {
   if (busy) return;
   busy = true;
+  // تعديلات المحرر الجديدة تتطبق كل دورة، حتى لو ميزانية الدورة صفر
+  try { await editorialTick(); } catch (e) { console.warn('[editorial] tick: ' + e.message); }
   let written = 0;
   let pausedByLimit = false;
   // نخلط الترندات مع الأخبار عشان ميزانية الدورة تخدم الاتنين
