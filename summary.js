@@ -633,7 +633,7 @@ async function editorialDayOf(id) {
 // (بنجيب سجله من الأرشيف بالـid). اللي مش موجود في الأرشيف خالص بيتسجل كـmissing-record
 // بدل ما يتساب من غير ما حد يعرف.
 let editorialBusy = null;
-let editorialOffset = 0;   // نقطة بداية التطبيق، بتلف كل pass
+let editorialCursor = 0;   // مكان الوقوف في تطبيق المحرر، الـpass الجاي يكمّل منه
 async function applyEditorial() {
   if (editorialBusy) return editorialBusy;
   editorialBusy = (async () => {
@@ -645,10 +645,18 @@ async function applyEditorial() {
     // عمرها ما بتاخد دور لما الميزانية تخلص (اتقاس: 1x027pw مستني ٣٧٥ دقيقة).
     // بنلف نقطة البداية كل pass عشان الكل ياخد فرصته.
     const all = Object.entries(EDITORIAL);
-    const offset = all.length ? (editorialOffset++ % all.length) : 0;
-    const ordered = all.slice(offset).concat(all.slice(0, offset));
-    for (const [id, text] of ordered) {
-      if (Date.now() - startedAt > EDITORIAL_MAX_MS) { pushEditorialSkip(id, 'cycle-budget'); continue; }
+    const start = all.length ? (editorialCursor % all.length) : 0;
+    let finished = false;
+    for (let n = 0; n < all.length; n++) {
+      const idx = (start + n) % all.length;
+      const [id, text] = all[idx];
+      if (Date.now() - startedAt > EDITORIAL_MAX_MS) {
+        // بنسجّل مكان الوقوف، فالـpass الجاي يكمّل من هنا — تقدّم مضمون مهما كانت الميزانية
+        editorialCursor = idx;
+        pushEditorialSkip(id, 'cycle-budget');
+        finished = true;
+        break;
+      }
       const want = String(text || '').trim();
       if (!want) continue;
       const rec = map.get(id);
@@ -670,6 +678,7 @@ async function applyEditorial() {
       // deadline. Skipped ids stay visible in /health as not-in-memory.
       pushEditorialSkip(id, 'not-in-memory');
     }
+    if (!finished) editorialCursor = 0;   // الدورة كاملة عدّت، نبدأ من الأول تاني
     if (applied) checksDirty = true;
     return applied;
   })();
