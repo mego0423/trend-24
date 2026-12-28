@@ -114,6 +114,25 @@ async function rawJson(name) {
   } catch (e) { return null; }
 }
 
+// ٢٨ ديسمبر: الإخفاءات بتتكتب في site.json اللي الموقع العام بيقرا منه. أي عملية
+// نشر بإعدادات مش محمّلة (hiddenPages فاضية) بتمسح الإخفاءات كلها من الجمهور —
+// حصلت فعلًا مع تشغيلة publish-once. القاعدة: لو المحلي صفر والمنشور فيه إخفاءات،
+// بنحتفظ بالمنشور. الإرجاع المقصود (شيل id واحد) مش بيتمنع.
+async function publicConfigSafe() {
+  const mine = publicConfig();
+  try {
+    const prev = await rawJson('site.json');
+    const prevHides = (prev && Array.isArray(prev.hiddenPages)) ? prev.hiddenPages : [];
+    if ((mine.hiddenPages || []).length === 0 && prevHides.length > 0) {
+      console.warn('[publish] site.json: الإعدادات المحلية فيها ٠ إخفاء والمنشور فيه ' + prevHides.length + ' — بنحتفظ بالمنشور');
+      mine.hiddenPages = prevHides;
+      const prevItems = (prev && Array.isArray(prev.hiddenItems)) ? prev.hiddenItems : [];
+      if ((mine.hiddenItems || []).length === 0 && prevItems.length > 0) mine.hiddenItems = prevItems;
+    }
+  } catch (e) { console.warn('[publish] site.json guard: ' + String((e && e.message) || e)); }
+  return mine;
+}
+
 function publicConfig() {
   const cfg = store.load() || {};
   return {
@@ -278,7 +297,7 @@ async function publish(data, opts) {
     await new Promise((r) => setTimeout(r, 150)); // بالترتيب وبهدوء: raw بتحدد الطلبات الكتير
   }
   files['archive/index.json'] = JSON.stringify(index);
-  files['archive/site.json'] = JSON.stringify(publicConfig());
+  files['archive/site.json'] = JSON.stringify(await publicConfigSafe());
   if (data) files['archive/feed.json'] = JSON.stringify(publishedOnly(data, index));
 
   const changed = Object.keys(files).filter((p) => existing.get(p) !== blobSha(files[p]));

@@ -64,7 +64,7 @@ async function main() {
     const ok = await store.hydrate();
     const localHides = (store.load().hiddenPages || []).length;
     console.log('[publish-once] state hydrate=' + ok + ' hiddenPages محلي=' + localHides + ' منشور=' + remoteHides);
-    if (remoteHides > 0 && localHides < remoteHides) {
+    if (remoteHides > 0 && localHides === 0) {
       console.error('[publish-once] الإعدادات مش متزامنة — مش هنشر عشان ما نمسحش الإخفاءات');
       process.exit(1);
     }
