@@ -439,7 +439,9 @@ async function groqOnce(key, model, it, kind) {
         { role: 'user', content: kind === 'trend' ? trendMsg(it) : userMsg(it) },
       ],
       temperature: 0.8,
-      max_tokens: 700,
+      // ٢٨ ديسمبر: ٧٠٠ كان بيخلص في تفكير الموديل (reasoning) فالمحتوى بيرجع فاضي.
+      // موديلات gpt-oss/qwen بتصرف توكنز على التفكير قبل الرد، فالسقف لازم يوسّع.
+      max_tokens: 2000,
     }),
     signal: AbortSignal.timeout(45000),
   });
@@ -495,8 +497,11 @@ async function engineTagged(it, kind) {
       return { text, alt: p.alt, provider: p.id };
     } catch (e) {
       lastErr = e;
-      // لو المحرك ده ضرب حده، بنكمل على اللي بعده على نفس الخبر
-      if (!/HTTP 429|FREE_LIMIT/i.test(String((e && e.message) || ''))) throw e;
+      // ٢٨ ديسمبر: أي خطأ من محرك — رد فاضي، موديل مش موجود، عطل شبكة، ضرب حد — يعدّي
+      // للمحرك اللي بعده على نفس الخبر. قبل كده كان أي خطأ مش 429 بيوقف السلسلة كلها،
+      // ورد فاضي من Groq كان بيوقف النشر على سطر واحد قبل ما جيميني يتلمس خالص.
+      // الجودة لسه محكومة بفلتر validWith، فالتعديل مش بيفتح باب لنص وحش.
+      console.warn('[summary] محرك ' + p.id + ': ' + String((e && e.message) || e).slice(0, 120) + ' — بنجرب اللي بعده');
     }
   }
   throw lastErr || new Error('مفيش محرك متاح');
