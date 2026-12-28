@@ -174,6 +174,7 @@ function userMsg(it) {
   if (ex) parts.push('التفاصيل: ' + ex);
   if (it.body) parts.push('نص من المصدر: ' + String(it.body).slice(0, 1100));
   if (it.source) parts.push('المصدر: ' + it.source);
+  if (it.__noOtherOutlet) parts.push('ممنوع تماماً تسمية أي مصدر أو وكالة أو موقع أو صحيفة أخرى بالاسم في الرد. اكتب الخبر من غير ما تقول مين نشره غير المصدر المذكور فوق، ولو المصدر المذكور في النص مختلف اكتب «المصدر» بس من غير اسم.');
   if (it.__relStrict) parts.push('ممنوع تماماً أي كلمة وقت نسبي في الرد: ممنوع النهاردة وممنوع امبارح وممنوع أمس وممنوع بكرة وممنوع اليومين. اكتب التاريخ الميلادي كامل، ولو مش عارف التاريخ اكتب الخبر من غير أي إشارة للوقت.');
   parts.push('اكتب الملخص العربي دلوقت.');
   return parts.join('\n');
@@ -932,6 +933,8 @@ const stats = { done: 0, failed: 0, queued: 0, heldNoBody: 0 };
 const bodyMiss = new Map();
 const thinMiss = new Map(); // كام مرة النص طلع رقيق: بعد ٣ بنسقط العنصر
 const techMiss = new Map(); // كام مرة الرد فشل فنياً (فاضي/مقطوع): محاولة تانية واحدة بس
+const relMiss = new Map(); // كام مرة النص فيه وقت نسبي
+const otherMiss = new Map(); // كام مرة النص سمّى مصدر تاني
 
 // نص المقال الأصلي: لازم يكون فيه كلام حقيقي، مش عنوان ولا وصف سطر واحد
 function bodyUsable(body) {
@@ -1188,6 +1191,30 @@ function minChars() {
 }
 let lastPauseLog = 0;
 
+// ---------- إعادة كتابة الصفحات الضعيفة (قرار المرجع ٢٨ ديسمبر ١١:٤٩ م) ----------
+// الصفحات الضعيفة (بتسمّي مصدر تاني أو أقصر من ٣٤٠ حرف) بتتعاد كتابتها الأول،
+// بترتيب ٢٨ ثم ٢٧ ثم ٢٦ ديسمبر، والصفحات الجديدة تاخد اللي يفضل من السقف.
+// لو النص الجديد ما عدّاش البوابات، النص القديم بيفضل زي ما هو (مفيش خسارة).
+const REWRITE_DAYS = ['2026-12-28', '2026-12-27', '2026-12-26'];
+const rewriteQueue = [];
+let rewriteBuilt = false;
+let rewriteAt = 0;
+
+function buildRewriteQueue() {
+  const out = [];
+  for (const day of REWRITE_DAYS) {
+    for (const [id, rec] of map) {
+      if (!rec || rec.d !== day || !rec.x) continue;
+      const it = { title: rec.t, source: rec.s, url: rec.u, news: rec.news || [], section: rec.sec || 'news' };
+      let named = null;
+      try { named = otherOutletNamed(rec.x, it); } catch (e) { named = null; }
+      const short = String(rec.x).length < 340;
+      if (named || short) out.push({ id, section: rec.sec || 'news', kind: 'news', it });
+    }
+  }
+  return out;
+}
+
 async function pump() {
   if (busy) return;
   busy = true;
@@ -1195,6 +1222,19 @@ async function pump() {
   try { await editorialTick(); } catch (e) { console.warn('[editorial] tick: ' + e.message); }
   let written = 0;
   let pausedByLimit = false;
+  // الأول: الصفحات الضعيفة قبل أي صفحة جديدة
+  if (!rewriteBuilt || Date.now() - rewriteAt > 60 * 60 * 1000) {
+    rewriteBuilt = true;
+    rewriteAt = Date.now();
+    const list = buildRewriteQueue();
+    rewriteQueue.length = 0;
+    for (const j of list) if (!queued.has(j.id) && !rejected.has(j.id)) rewriteQueue.push(j);
+    if (rewriteQueue.length) console.log('[rewrite] ' + rewriteQueue.length + ' صفحة ضعيفة في الطابور (٢٨ ثم ٢٧ ثم ٢٦)');
+  }
+  if (rewriteQueue.length) {
+    const rw = rewriteQueue.splice(0, 40);
+    for (let i = rw.length - 1; i >= 0; i--) { queue.unshift(rw[i]); queued.add(rw[i].id); }
+  }
   // نخلط الترندات مع الأخبار عشان ميزانية الدورة تخدم الاتنين
   if (queue.length > 1) {
     const trends = queue.filter((j) => j.kind === 'trend');
@@ -1314,12 +1354,29 @@ async function pump() {
       // تصنيف الرفض: عيب تقني في الرد ولا حكم على المحتوى
       let rejectKind = ok ? '' : (CONTENT_WHY[vr.why] ? 'content' : 'technical');
       if (ok && job.kind === 'trend' && !groundedTrendStrict(ok, job.it)) { ok = ''; rejectKind = 'content'; }
-      // عدادات بس (٤٨ ساعة): مش بتمنع النشر
+      // ٢٨ ديسمبر (قرار المرجع): الصفحة اللي بتسمّي مصدر تاني متتنشرش. بنعيد التوليد
+      // مرة بشرط صريح، ولو رجعت تسمّي مصدر تاني بتتحجز ومبتتنشرش.
       if (ok) {
         const other = otherOutletNamed(ok, job.it);
         if (other) {
           const cited = citedName(ok, other);
           logCheck(cited ? 'otherOutletCited' : 'otherOutletBare', job.it, { named: other, cited, head: ok.slice(0, 120) });
+          const otherTries = (otherMiss.get(job.id) || 0) + 1;
+          otherMiss.set(job.id, otherTries);
+          if (otherTries < 2) {
+            job.it.__noOtherOutlet = true;
+            queue.unshift(job);
+            queued.add(job.id);
+            console.warn('[summary] ' + job.id + ' سمّى مصدر تاني (' + other + ') — إعادة توليد مرة واحدة');
+            continue;
+          }
+          rejected.add(job.id);
+          stats.failed++;
+          metrics.bump('engineFail', 'otherOutlet');
+          metrics.bump('otherOutletBlocked');
+          logCheck('otherOutletBlocked', job.it, { named: other, head: ok.slice(0, 120) });
+          console.warn('[summary] اتقفل ' + job.id + ': سمّى مصدر تاني (' + other + ') بعد محاولتين');
+          continue;
         }
         if (!topicMatch(ok, job.it)) logCheck('offTopic', job.it, { head: ok.slice(0, 120) });
         const so = searchOpening(ok);
