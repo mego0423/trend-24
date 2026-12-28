@@ -301,16 +301,39 @@ async function googleTrends(code, name) {
 }
 
 // ---------- News ----------
+// ٢٨ ديسمبر: فك روابط جوجل نيوز كان بالتسلسل (لغاية ١٤ عنصر × مهلة) فالدورة وصلت
+// ٣١٢ ثانية. بنفك ٦ عناصر مع بعض، بنفس مهلة الـ٤ ثواني ومحاولة واحدة، واللي يفشل
+// بيتشال زي ما هو. الترتيب والمحتوى ما بيتغيروش.
+async function mapPool(list, limit, fn) {
+  const out = new Array(list.length);
+  let next = 0;
+  const workers = [];
+  const n = Math.min(limit, list.length);
+  for (let w = 0; w < n; w++) {
+    workers.push((async () => {
+      for (;;) {
+        const i = next++;
+        if (i >= list.length) return;
+        out[i] = await fn(list[i], i);
+      }
+    })());
+  }
+  await Promise.all(workers);
+  return out;
+}
+
 async function newsFrom(source) {
   const xml = await cached('news:' + source.url, 6 * 60 * 1000, () => fetchText(source.url));
   const items = parseFeed(xml).slice(0, 14);
   const out = [];
-  for (const it of items) {
-    let link = it.link;
-    if (/news\.google\.com/i.test(link)) {
-      link = await unwrapGNews(link);
-      if (!link) continue; // مفيش نشر بلينك ملفوف
-    }
+  const resolved = await mapPool(items.map((it) => String(it.link || '')), 6, async (link) => {
+    if (!/news\.google\.com/i.test(link)) return link;
+    return unwrapGNews(link);
+  });
+  for (let k = 0; k < items.length; k++) {
+    const it = items[k];
+    const link = resolved[k];
+    if (!link) continue; // مفيش نشر بلينك ملفوف
     out.push({
       title: it.title,
       url: link,
