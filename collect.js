@@ -30,6 +30,7 @@ function embeddedUrl(seg) {
 // الصفحة، وبيهم طلب واحد لـbatchexecute بيرجع لينك الناشر الأصلي.
 // اتقاس على ٥ لينكات من الفيد الحي: ٥/٥ رجعوا في ~١٥٠ مللي.
 async function gnBatch(id, sg, ts) {
+  const info = { url: '', code: 0, len: 0, head: '' };
   try {
     const inner = JSON.stringify(['garturlreq', [['X', 'X', ['X', 'X'], null, null, 1, 1, 'EG:ar', null, 1, null, null, null, null, null, 0, 1], 'X', 'X', 1, [1, 1, 1], 1, 1, null, 0, 0, null, 0], id, Number(ts), sg]);
     const freq = JSON.stringify([[['Fbv4je', inner, null, 'generic']]]);
@@ -39,11 +40,15 @@ async function gnBatch(id, sg, ts) {
       body: 'f.req=' + encodeURIComponent(freq),
       signal: AbortSignal.timeout(5000),
     });
-    if (!r.ok) return '';
+    info.code = r.status;
     const txt = await r.text();
+    info.len = txt.length;
+    info.head = txt.replace(/\s+/g, ' ').slice(0, 60);
+    if (!r.ok) return info;
     const m = txt.match(/https?:\/\/(?!news\.google\.com)[^\\"\s]+/);
-    return m ? m[0] : '';
-  } catch (e) { return ''; }
+    if (m) info.url = m[0];
+    return info;
+  } catch (e) { info.head = 'err:' + String((e && e.message) || e).slice(0, 40); return info; }
 }
 
 async function unwrapGNews(link) {
@@ -75,8 +80,8 @@ async function unwrapGNews(link) {
         dbg = 'status=' + res.status + ' len=' + html.length + ' sg=' + (sg ? 1 : 0) + ' ts=' + (ts ? 1 : 0);
         if (sg && ts) {
           const got = await gnBatch(seg, sg, ts);
-          if (got) { out = got; metrics.bump('gnewsBatchOk'); }
-          else dbg += ' batch=empty';
+          if (got.url) { out = got.url; metrics.bump('gnewsBatchOk'); }
+          else dbg += ' batch=code' + got.code + '/len' + got.len + '/' + got.head;
         }
         if (!out) {
           const m = html.match(/data-n-au="(https?:\/\/[^"]+)"/i) ||
@@ -93,7 +98,7 @@ async function unwrapGNews(link) {
   if (!out) {
     metrics.bump('gnewsUnwrapFail');
     metrics.bump('reason', 'gnfail:' + (typeof dbg === 'string' ? dbg : 'x'));
-    console.warn('[collect] لينك جوجل نيوز مااتفكش — العنصر اتشال: ' + s.slice(0, 90));
+    console.warn('[collect] لينك جوجل نيوز اتأجل (مش اتحذف) — العنصر هيترجع الدورة الجاية: ' + s.slice(0, 90));
   }
   return out;
 }
