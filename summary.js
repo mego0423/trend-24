@@ -1188,9 +1188,30 @@ function minChars() {
 }
 let lastPauseLog = 0;
 
+// ٢٩ ديسمبر: القفل (busy) كان ممكن يفضل مقفول لو عنصر علّق، فيوقف كل الملخصات
+// لحد ريستارت. بعد ٣ دقايق على نفس العنصر القفل بيتفك لوحده، العنصر يترجع للطابور،
+// والدورة القديمة بتلغي نفسها (pumpGen) عشان مايبقاش فيه دورتين بيكتبوا مع بعض.
+const PUMP_ITEM_MAX_MS = Math.max(60000, Number(process.env.SUMMARY_ITEM_MAX_MS || 0) || 180000);
+let pumpGen = 0;
+let inFlight = null;
+let inFlightTimer = null;
+function releaseStuckPump(gen, job) {
+  if (gen !== pumpGen || inFlight !== job) return;
+  const src = (job.it && (job.it.source || job.it.url)) || '';
+  console.warn('[pump] قفل مفتوح: ' + job.id + ' (' + (job.section || '?') + ' | ' + src + ') قعد أكتر من ' +
+    Math.round(PUMP_ITEM_MAX_MS / 1000) + ' ثانية — العنصر رجع للطابور والقفل اتفك');
+  inFlight = null;
+  queue.unshift(job);
+  queued.add(job.id);
+  pumpGen++;
+  busy = false;
+  stats.queued = queue.length;
+}
+
 async function pump() {
   if (busy) return;
   busy = true;
+  const gen = ++pumpGen;
   // تعديلات المحرر الجديدة تتطبق كل دورة، حتى لو ميزانية الدورة صفر
   try { await editorialTick(); } catch (e) { console.warn('[editorial] tick: ' + e.message); }
   let written = 0;
@@ -1209,6 +1230,7 @@ async function pump() {
   }
   try {
     while (queue.length) {
+      if (gen !== pumpGen) break; // اتلغت (عنصر علّق والقفل اتفك) — نسيب الدورة الجديدة تكمل
       // ميزانية الدورة: بنوزّع الشغل على مدار اليوم بدل ما نحرق حد المفتاح في أول دقيقة
       const cap = cycleCap();
       if (written >= cap) {
@@ -1234,6 +1256,9 @@ async function pump() {
       const job = queue.shift();
       queued.delete(job.id);
       lastAt = Date.now();
+      inFlight = job;
+      clearTimeout(inFlightTimer);
+      inFlightTimer = setTimeout(() => releaseStuckPump(gen, job), PUMP_ITEM_MAX_MS);
       let text = '';
       let lastErr = null;
       if (!job.it.body) {
@@ -1388,7 +1413,11 @@ async function pump() {
       stats.queued = queue.length;
     }
   } finally {
-    busy = false;
+    if (gen === pumpGen) {
+      busy = false;
+      clearTimeout(inFlightTimer);
+      inFlight = null;
+    }
     stats.queued = queue.length;
     // ٢٤ ديسمبر: الدورة اللي بتخلص من غير حد معدل بترجّع السقف لحاله
     if (!pausedByLimit) { limitStrikes = 0; stats.resumeAt = 0; }
