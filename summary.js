@@ -930,6 +930,10 @@ let lastAt = 0;
 const stats = { done: 0, failed: 0, queued: 0, heldNoBody: 0 };
 // صفوف اتأجلت لأن نص المقال الأصلي مش متاح: مش بنعيد المحاولة عليها كل دورة
 const bodyMiss = new Map();
+// ٢٩ ديسمبر: سقف ٣ محاولات لنص المقال. بعده العنصر بيتحط جانبًا بدل ما يلف في
+// الطابور كل ٢٠ دقيقة وياخد ٩ ثواني كل مرة من غير ما يتقدم.
+const bodyTries = new Map();
+const BODY_MAX_TRIES = Math.max(1, Number(process.env.SUMMARY_BODY_TRIES || 0) || 3);
 const thinMiss = new Map(); // كام مرة النص طلع رقيق: بعد ٣ بنسقط العنصر
 const techMiss = new Map(); // كام مرة الرد فشل فنياً (فاضي/مقطوع): محاولة تانية واحدة بس
 
@@ -1267,11 +1271,20 @@ async function pump() {
       // قاعدة أحمد: مفيش تفسير جديد من غير نص المقال الأصلي
       if (!materialOk(job.it)) {
         stats.heldNoBody = (stats.heldNoBody || 0) + 1;
-        bodyMiss.set(job.id, Date.now());
-        console.warn('[summary] اتأجل ' + job.id + ': نص المقال الأصلي مش متاح');
+        const n = (bodyTries.get(job.id) || 0) + 1;
+        bodyTries.set(job.id, n);
+        if (n >= BODY_MAX_TRIES) {
+          rejected.add(job.id);
+          bodyMiss.delete(job.id);
+          console.warn('[summary] اتساب جانبًا ' + job.id + ': مفيش نص للمقال بعد ' + n + ' محاولات');
+        } else {
+          bodyMiss.set(job.id, Date.now());
+          console.warn('[summary] اتأجل ' + job.id + ': نص المقال الأصلي مش متاح (محاولة ' + n + '/' + BODY_MAX_TRIES + ')');
+        }
         continue;
       }
       bodyMiss.delete(job.id);
+      bodyTries.delete(job.id);
       // حاجز: لينك المقال المرجعي لازم يكون مقال حقيقي (قبل ما نصرف أي طلب على المحرك)
       const refUrl = (job.it.anchor && job.it.anchor.url) || job.it.sourceUrl || job.it.url;
       // قسم إكس لينكه بحث على إكس بالتصميم، فمش داخل في الفحص
