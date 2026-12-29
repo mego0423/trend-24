@@ -84,9 +84,17 @@ async function gateFill(data, need, budgetMs) {
     if (got) console.log('[gate] صور جديدة: ' + got + ' | باقي: ' + batch.length);
     if (Date.now() - lastCacheSave > 20 * 60 * 1000) {
       lastCacheSave = Date.now();
-      store.ghPutFile(imgcheck.CACHE_FILE, imgcheck.exportCache(), 'imgcache ' + new Date().toISOString())
+      // ٢٩ ديسمبر: الحفظ كان بيضرب "aborted due to timeout" كل دورة، فالكاش عمره
+      // ما اتخزن والدورة الجديدة بترجع تجيب نفس الصور من الأول. مهلة أطول للنوع ده
+      // + محاولة تانية، والطابع الزمني بيتصفّر لو فشلت الاتنين عشان نجرب الدورة الجاية.
+      const saveCache = (tries) => store.ghPutFile(imgcheck.CACHE_FILE, imgcheck.exportCache(), 'imgcache ' + new Date().toISOString(), { timeoutMs: 90000 })
         .then(() => console.log('[gate] كاش الصور اتحفظ'))
-        .catch((e) => console.error('[gate] كاش الصور مش اتحفظ:', String((e && e.message) || e)));
+        .catch((e) => {
+          console.error('[gate] كاش الصور مش اتحفظ:', String((e && e.message) || e));
+          if (tries > 1) return new Promise((res) => setTimeout(res, 5000)).then(() => saveCache(tries - 1));
+          lastCacheSave = 0;
+        });
+      saveCache(2);
     }
   } catch (e) {
     console.error('[gate] فشل جلب الصور:', String((e && e.message) || e));

@@ -167,7 +167,9 @@ async function ghPutFile(p, text, message, opts) {
       method: 'PUT',
       headers: { authorization: 'Bearer ' + GH.token, accept: 'application/vnd.github+json', 'user-agent': 'trend-24', 'content-type': 'application/json' },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(GH_TIMEOUT_MS),
+      // ٢٩ ديسمبر: الملفات الكبيرة (كاش الصور) كانت بتضرب المهلة الافتراضية،
+      // فالكاتب يقدر يطلب مهلة أطول للنداء الواحد من غير ما يتغير الافتراضي.
+      signal: AbortSignal.timeout((opts && opts.timeoutMs) || GH_TIMEOUT_MS),
     });
     if (r.ok) {
       const j = await r.json();
