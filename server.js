@@ -10,7 +10,8 @@ const store = require('./store');
 const engine = require('./engine');
 
 const PORT = process.env.PORT || 3000;
-const REFRESH_MIN = Number(process.env.REFRESH_MINUTES || 10);
+// ٣٠ ديسمبر: الدورة بقت ٣٠ دقيقة بدل ١٠ — نص الباندويث بيروح في تكرار جلب نفس المصادر
+const REFRESH_MIN = Number(process.env.REFRESH_MINUTES || 30);
 const state = { data: null, at: 0, error: null, refreshing: false };
 const imgcheck = require('./imgcheck');
 const metrics = require('./metrics');

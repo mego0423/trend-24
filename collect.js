@@ -161,18 +161,39 @@ function noteWanted(link) {
   if (gnWanted.size % 10 === 0) flushWanted();
 }
 
+// ٣٠ ديسمبر: طلب مشروط. الباندويث بقى قيد حقيقي (٤.٧٩ من ٥ جيجا)، وأغلب المصادر
+// ما بتتغيرش بين دورة ودورة. بنبعت If-None-Match / If-Modified-Since، ولو رد ٣٠٤
+// بنستخدم آخر نسخة عندنا — الرد ساعتها كيلوبايت بدل عشرات الكيلوبايت.
+const httpCache = new Map(); // url -> { etag, lastMod, text, at }
+const HTTP_CACHE_MAX = 300;
 async function fetchText(url, opts = {}) {
   const timeout = opts.timeout || 9000;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
+  const hit = httpCache.get(url);
+  const headers = Object.assign({ 'user-agent': UA, 'accept-language': 'ar,en;q=0.8' }, opts.headers || {});
+  if (hit && hit.etag) headers['if-none-match'] = hit.etag;
+  if (hit && hit.lastMod) headers['if-modified-since'] = hit.lastMod;
   try {
     const res = await fetch(url, {
-      headers: Object.assign({ 'user-agent': UA, 'accept-language': 'ar,en;q=0.8' }, opts.headers || {}),
+      headers,
       signal: ctrl.signal,
       redirect: 'follow',
     });
+    if (res.status === 304 && hit) { metrics.bump('http304'); return hit.text; }
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    return await res.text();
+    const text = await res.text();
+    httpCache.set(url, {
+      etag: String(res.headers.get('etag') || ''),
+      lastMod: String(res.headers.get('last-modified') || ''),
+      text,
+      at: Date.now(),
+    });
+    if (httpCache.size > HTTP_CACHE_MAX) {
+      const first = httpCache.keys().next().value;
+      if (first) httpCache.delete(first);
+    }
+    return text;
   } finally {
     clearTimeout(timer);
   }
