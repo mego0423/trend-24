@@ -44,11 +44,16 @@ async function gateFill(data, need, budgetMs) {
     if (!need || !need.length) return;
     const t0 = Date.now();
     const BATCH_MS = Math.max(10000, Number(budgetMs) || 240000); // أقصى وقت للجلب في الدورة الواحدة
+    // ٣٠ ديسمبر (باندويث): سقف صريح للصور في الدورة الواحدة — قبل كده اللوب كان بيفضل
+    // ينزّل لحد ما الوقت يخلص، فوصل ١٠٨ صورة في دورة واحدة.
+    const MAX_ITEMS = Math.max(5, Number(process.env.IMG_FILL_PER_CYCLE || 0) || 20);
+    let taken = 0;
     let got = 0;
     let batch = need;
-    while (batch.length && Date.now() - t0 < BATCH_MS) {
-      const take = batch.slice(0, 20);
-      batch = batch.slice(20);
+    while (batch.length && Date.now() - t0 < BATCH_MS && taken < MAX_ITEMS) {
+      const take = batch.slice(0, Math.min(20, MAX_ITEMS - taken));
+      batch = batch.slice(take.length);
+      taken += take.length;
       got += await images.fill(take, { limit: 20, concurrency: 3, space: 400 });
       for (const it of take) {
         if (!it.image) continue;
