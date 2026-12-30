@@ -530,10 +530,30 @@ server.listen(PORT, () => {
 // نسخة السايت ماب والfeed بتترجع الأول، قبل أي refresh، عشان أول طلب بعد boot يلاقيها
 smRestore().catch(() => {});
 feedRestore().catch(() => {});
+// ٣٠ ديسمبر: حلقة الجمع ماتت صامتة من ٢٩ ديسمبر ١٢:٠٢ لـ٣٠ ديسمبر ٣:٥٧ (١٥ ساعة و٥١ دقيقة)
+// من غير أي حدث فشل في المنصة: العملية عايشة ومؤقت النشر شغال، بس مفيش دورة جمع بتخلص.
+// الحرس ده بيراقب آخر دورة نجحت، ولو عدّى ٢٥ دقيقة بلا دورة بيخرج بنفسه عشان المنصة تقومه.
+const REFRESH_WATCHDOG_MS = Math.max(10, Number(process.env.REFRESH_WATCHDOG_MIN || 25)) * 60 * 1000;
+let lastCycleOkAt = Date.now();
+function cycleOnce() {
+  return engine.runCycle(state)
+    .then(() => { lastCycleOkAt = Date.now(); })
+    .catch((e) => console.warn('[refresh] دورة فشلت: ' + String((e && e.message) || e)));
+}
+function startRefreshWatchdog() {
+  setInterval(() => {
+    const gap = Date.now() - lastCycleOkAt;
+    if (gap < REFRESH_WATCHDOG_MS) return;
+    console.error('[watchdog] مفيش دورة جمع ناجحة من ' + Math.round(gap / 60000) +
+      ' دقيقة (آخر نجاح ' + new Date(lastCycleOkAt).toISOString() + ') — إعادة تشغيل العملية');
+    process.exit(1);
+  }, 5 * 60 * 1000).unref();
+}
+
 engine.warmImageCache()
   .then(() => summary.loadArchive().catch(() => {}))
-  .then(() => engine.runCycle(state))
-  .then(() => setInterval(() => engine.runCycle(state), Math.max(3, REFRESH_MIN) * 60 * 1000))
+  .then(() => { startRefreshWatchdog(); return cycleOnce(); })
+  .then(() => setInterval(cycleOnce, Math.max(3, REFRESH_MIN) * 60 * 1000))
   // ٢٨ ديسمبر: مؤقت نشر مستقل كل ٣٠ دقيقة، بره مسار الجمع — عشان بطء الدورة مايوقفش النشر
   .then(() => setInterval(() => engine.publishNow(state, '[timer]'), Math.max(5, Number(process.env.PUBLISH_EVERY_MIN || 30)) * 60 * 1000))
 ;
