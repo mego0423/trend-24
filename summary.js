@@ -379,6 +379,14 @@ function minutesLeftToday() {
   return Math.max(1, 24 * 60 - (now.getHours() * 60 + now.getMinutes()));
 }
 // ميزانية الدورة: جيميني لو شغال بياخد الدورة كلها، ولو مقفول بنوزّع حصة Groq على باقي اليوم
+// ٣٠ ديسمبر: السقف اليومي كان بيخلص قبل الفجر (٨٠ صفحة في ساعتين ونص) وبعدها ٢١ ساعة فاضية.
+// بنوزّعه على اليوم: المسموح لحد دلوقتي = حصة الساعات اللي عدّت من منتصف الليل UTC،
+// وبحد أدنى صفحة كل ساعة لو فيه عناصر مستنية، وبهامش صفحة واحدة.
+function dayPaced() {
+  const now = new Date();
+  const mins = now.getUTCHours() * 60 + now.getUTCMinutes();
+  return Math.max(1, Math.ceil(PER_DAY_MAX * mins / (24 * 60)) + 1);
+}
 function cycleCap() {
   let cap;
   if (!groqOn() || !groqBudgetLeft()) cap = PER_CYCLE_MAX;
@@ -391,7 +399,7 @@ function cycleCap() {
   // بحد أدنى ٤: التصغير لـ١ كان بيحوّل الدورة لعنصر واحد وبيبطّأ النشر لخمسة في الساعة.
   if (limitStrikes > 0) cap = Math.max(4, Math.floor(cap / (limitStrikes + 1)));
   // السقف اليومي فوق كل حاجة: لو وصلنا الحد، مفيش كتابة لحد بكرة
-  const left = PER_DAY_MAX - dayWritten();
+  const left = Math.min(PER_DAY_MAX, dayPaced()) - dayWritten();
   if (left <= 0) return 0;
   return Math.min(cap, left);
 }
