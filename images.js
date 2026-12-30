@@ -102,7 +102,9 @@ async function ogImage(url) {
   let img = '';
   try {
     const res = await fetch(url, {
-      headers: { 'user-agent': UA, 'accept-language': 'ar,en;q=0.8' },
+      // ٣٠ ديسمبر (باندويث): og:image في أول الصفحة، فبنطلب أول ١٢٠ كيلو بس
+      // بدل ما ننزّل مقال كامل ممكن يوصل ميجا عشان سطر واحد.
+      headers: { 'user-agent': UA, 'accept-language': 'ar,en;q=0.8', range: 'bytes=0-120000' },
       signal: AbortSignal.timeout(7000),
       redirect: 'follow',
     });
@@ -228,7 +230,7 @@ async function fill(items, opts) {
         if (img) { it.image = img; it.imgFallback = false; found++; break; }
       }
       if (!it.image) {
-        const cands = await newsSearch(it.title, 5);
+        const cands = await newsSearch(it.title, 2);
         for (const u of cands) {
           if (urls.indexOf(u) >= 0) continue;
           const target = await resolveGoogleNews(u);
