@@ -28,7 +28,8 @@ async function warmImageCache() {
 // كده الصفحة تبقى جاهزة في ثواني بعد أي restart، وجلب الصور الناقصة يكمّل في الخلفية
 async function gateVerify(data) {
   try {
-    const res = await imgcheck.verifyAll(data, { limit: 260, concurrency: 12 });
+    // ٣٠ ديسمبر: من ٢٦٠ لـ١٠٠ صورة في الدورة — كل صورة بتنزّل بايتات حقيقية
+    const res = await imgcheck.verifyAll(data, { limit: 100, concurrency: 8 });
     imgcheck.countHeld(data);
     return res;
   } catch (e) {
@@ -46,9 +47,9 @@ async function gateFill(data, need, budgetMs) {
     let got = 0;
     let batch = need;
     while (batch.length && Date.now() - t0 < BATCH_MS) {
-      const take = batch.slice(0, 60);
-      batch = batch.slice(60);
-      got += await images.fill(take, { limit: 60, concurrency: 3, space: 400 });
+      const take = batch.slice(0, 20);
+      batch = batch.slice(20);
+      got += await images.fill(take, { limit: 20, concurrency: 3, space: 400 });
       for (const it of take) {
         if (!it.image) continue;
         const v = await imgcheck.verify(it.image);

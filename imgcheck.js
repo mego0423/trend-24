@@ -19,14 +19,16 @@ function limits() {
   };
 }
 const MAX_BYTES = 8 * 1024 * 1024;
-const OK_TTL = 6 * 60 * 60 * 1000; // صورة عدت: مش بنعيد فحصها غير بعد ٦ ساعات
-const BAD_TTL = 30 * 60 * 1000; // صورة رسبت رسوب حقيقي (مش صورة/صغيرة/شعار): بعد نص ساعة
+// ٣٠ ديسمبر: الباندويث بقى خطر حقيقي (٤.٧٩ من ٥ جيجا في الشهر). الصورة اللي عدّت
+// مش بتتغير، فمفيش سبب نعيد تنزيلها كل ٦ ساعات — أسبوع مرة واحدة كفاية.
+const OK_TTL = 7 * 24 * 60 * 60 * 1000; // صورة عدت: مش بنعيد فحصها غير بعد أسبوع
+const BAD_TTL = 12 * 60 * 60 * 1000; // صورة رسبت رسوب حقيقي: بعد ١٢ ساعة (كانت نص ساعة)
 // فشل مؤقت (429/403/408/5xx/تايم أوت/شبكة) مش حقيقة عن الصورة، هو حقيقة عن اللحظة:
 // بنخزنه دقيقتين بس وبعدها بنعيد، وعمره ما بيتحسب رسوب نهائي.
-const TRANSIENT_TTL = 2 * 60 * 1000;
+const TRANSIENT_TTL = 60 * 60 * 1000; // 429/تايم أوت: بعد ساعة (كانت دقيقتين)
 
 const cache = new Map(); // url -> { at, ok, reason, w, h, bytes }
-const stats = { checked: 0, ok: 0, bad: 0, heldNoSummary: 0, heldNoImage: 0, lastAt: 0, reasons: {} };
+const stats = { checked: 0, ok: 0, bad: 0, heldNoSummary: 0, heldNoImage: 0, lastAt: 0, reasons: {}, bytes: 0, fetches: 0 };
 
 // شعارات وأيقونات وأفاتارات وبيكسلات: مالهاش لازمة كصورة خبر
 const BAD_URL = /(\/logo|\/logos?\/|sprite|favicon|placeholder|\/icon[s]?\/|\/avatar|default[-_]?(image|img|thumb)|blank\.(gif|png)|pixel\.(gif|png)|spacer\.(gif|png)|1x1|transparent\.(gif|png))(\?|$|\/)/i;
@@ -109,6 +111,8 @@ async function verify(url) {
       const buf = Buffer.from(await res.arrayBuffer());
       const d = dims(buf);
       const bytes = buf.length;
+      // ٣٠ ديسمبر: بنعدّ اللي بينزل فعلاً عشان نقيس الباندويث قبل وبعد
+      stats.bytes += bytes; stats.fetches += 1;
       const lim = limits();
       if (bytes < 1000) {
         out = { at: Date.now(), ok: false, reason: 'too-small', bytes };
@@ -195,6 +199,8 @@ async function verifyAll(data, opts) {
   // العناصر اللي معندهاش صورة خالص: مرفوضة لحد ما تجيب صورة
   list.forEach((it) => { if (!it.image && it.imgOk !== true) { it.imgOk = false; it.imgTries = (it.imgTries || 0) + 1; } });
 
+  console.log('[img] تنزيل ' + Math.round(stats.bytes / 1048576 * 10) / 10 + ' ميجا في ' + stats.fetches + ' صورة (الدورة دي)');
+  stats.bytes = 0; stats.fetches = 0;
   stats.checked = checked;
   stats.ok = ok;
   stats.bad = checked - ok;
