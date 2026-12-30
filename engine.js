@@ -115,7 +115,7 @@ function needsImage(data) {
 }
 
 async function runCycle(state, opts) {
-  if (state.refreshing) return;
+  if (state.refreshing) return { skipped: 'busy' };
   state.refreshing = true;
   const t0 = Date.now();
   try {

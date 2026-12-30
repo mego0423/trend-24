@@ -534,11 +534,28 @@ feedRestore().catch(() => {});
 // من غير أي حدث فشل في المنصة: العملية عايشة ومؤقت النشر شغال، بس مفيش دورة جمع بتخلص.
 // الحرس ده بيراقب آخر دورة نجحت، ولو عدّى ٢٥ دقيقة بلا دورة بيخرج بنفسه عشان المنصة تقومه.
 const REFRESH_WATCHDOG_MS = Math.max(10, Number(process.env.REFRESH_WATCHDOG_MIN || 25)) * 60 * 1000;
+// ٣٠ ديسمبر (تاني): الحرس الأول ما نفعش. السبب إن runCycle كان بيرجع فورًا من غير أي شغل
+// لو الدورة اللي قبله لسه معلّقة (state.refreshing=true)، والرجوع الفوري ده كان بيتحسب
+// "دورة ناجحة" فيصفّر عدّاد الحرس كل ١٠ دقايق — فالحرس عمره ما شاف الفجوة.
+// دلوقتي: للدورة سقف زمني صريح، والرجوع من غير شغل مابيتحسبش نجاح، والقفل بيتفك في كل الحالات.
+const CYCLE_MAX_MS = Math.max(5, Number(process.env.CYCLE_MAX_MIN || 15)) * 60 * 1000;
 let lastCycleOkAt = Date.now();
+let cycleRunningSince = 0;
 function cycleOnce() {
-  return engine.runCycle(state)
-    .then(() => { lastCycleOkAt = Date.now(); })
-    .catch((e) => console.warn('[refresh] دورة فشلت: ' + String((e && e.message) || e)));
+  if (cycleRunningSince) return Promise.resolve({ skipped: 'busy' });
+  cycleRunningSince = Date.now();
+  let capTimer = null;
+  const cap = new Promise((_, reject) => {
+    capTimer = setTimeout(() => reject(new Error('الدورة عدّت ' + Math.round(CYCLE_MAX_MS / 60000) + ' دقيقة من غير ما تخلص')), CYCLE_MAX_MS);
+  });
+  return Promise.race([engine.runCycle(state), cap])
+    .then((r) => { if (!(r && r.skipped)) lastCycleOkAt = Date.now(); return r; })
+    .catch((e) => console.warn('[refresh] دورة فشلت: ' + String((e && e.message) || e)))
+    .finally(() => {
+      clearTimeout(capTimer);
+      cycleRunningSince = 0;
+      state.refreshing = false;
+    });
 }
 function startRefreshWatchdog() {
   setInterval(() => {
