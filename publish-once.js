@@ -12,6 +12,7 @@ const EVERY_MIN = Math.max(5, Number(process.env.PUBLISH_EVERY_MIN || 30));
 
 async function gh(path) {
   const r = await fetch('https://api.github.com' + path, {
+    signal: AbortSignal.timeout(15000),
     headers: {
       authorization: 'Bearer ' + TOKEN,
       accept: 'application/vnd.github+json',
@@ -30,6 +31,7 @@ async function main() {
   try {
     const fr = await fetch('https://raw.githubusercontent.com/' + REPO + '/main/archive/feed.json?t=' + Date.now(), {
       headers: { 'user-agent': 'trend-24-publish-once' },
+      signal: AbortSignal.timeout(15000),
     });
     if (fr.ok) data = await fr.json();
   } catch (e) { data = null; }
@@ -58,6 +60,7 @@ async function main() {
     try {
       const sr = await fetch('https://raw.githubusercontent.com/' + REPO + '/main/archive/site.json?t=' + Date.now(), {
         headers: { 'user-agent': 'trend-24-publish-once' },
+        signal: AbortSignal.timeout(15000),
       });
       if (sr.ok) { const sj = await sr.json(); remoteHides = (sj.hiddenPages || []).length; }
     } catch (e) { remoteHides = -1; }

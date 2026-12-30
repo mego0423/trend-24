@@ -639,10 +639,30 @@ function pushEditorialSkip(id, why) {
   while (editorialSkips.length > 60) editorialSkips.shift();
 }
 
+// ٣٠ ديسمبر: أي نداء شبكة في مسار الدورة لازم يكون ليه سقف زمني صريح، وأي نداء بيعدّي
+// السقف بيتسجّل بسطر فيه المصدر والمدة والقرار (تخطي). النداء اللي من غير سقف هو أول
+// مشتبه في التعليق الصامت اللي وقّف المحرك ١٥ ساعة يوم ٢٩ ديسمبر و٨٤ دقيقة يوم ٣٠.
+async function fetchCapped(label, url, opts, ms) {
+  const t0 = Date.now();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }));
+  } catch (e) {
+    const took = Date.now() - t0;
+    if (e && (e.name === 'AbortError' || /abort/i.test(String(e.message || '')))) {
+      console.warn('[net] ' + label + ': عدّى السقف ' + ms + 'ms (وصل ' + took + 'ms) — تخطي');
+    } else {
+      console.warn('[net] ' + label + ': فشل بعد ' + took + 'ms (' + String((e && e.message) || e).slice(0, 40) + ') — تخطي');
+    }
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+
 // اليوم اللي فيه السجل: من فهرس الأرشيف المنشور (بدون توكن)
 async function editorialDayOf(id) {
   try {
-    const r = await fetch('https://raw.githubusercontent.com/mego0423/trend-24/main/archive/index.json?v=' + Math.floor(Date.now() / 300000), { headers: { 'user-agent': 'trend-24' } });
+    const r = await fetchCapped('فهرس الأرشيف', 'https://raw.githubusercontent.com/mego0423/trend-24/main/archive/index.json?v=' + Math.floor(Date.now() / 300000), { headers: { 'user-agent': 'trend-24' } }, 8000);
     if (r.ok) { const m = await r.json(); if (m && m[id]) return String(m[id]); }
   } catch (e) {}
   return '';

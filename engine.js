@@ -120,9 +120,13 @@ async function runCycle(state, opts) {
   const t0 = Date.now();
   try {
     const data = await collect();
+    // ٣٠ ديسمبر: علامات خطوات — عشان لو دورة علّقت نعرف عند أي خطوة بالظبط
+    console.log('[cycle] جمع ' + (Date.now() - t0) + 'ms');
     // تعديلات المحرر بتتطبق كل دورة، مش بس وقت الـrestart
     try { await summary.applyEditorial(); } catch (e) { console.warn('[editorial] ' + String((e && e.message) || e)); }
+    console.log('[cycle] محرر ' + (Date.now() - t0) + 'ms');
     await gateVerify(data);
+    console.log('[cycle] صور ' + (Date.now() - t0) + 'ms');
     // العناصر اللي محتاجة صورة بنجيبها بعد ما الصفحة تظهر، مش قبلها
     const pending = needsImage(data);
     // بنحتفظ بالصفوف الأصلية: decorate بيستبدل المصفوفة بالعناصر الجاهزة بس،

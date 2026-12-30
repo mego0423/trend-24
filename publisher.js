@@ -108,10 +108,18 @@ async function api(path, opts) {
 
 async function rawJson(name) {
   try {
-    const r = await fetch(RAW + '/' + name + '?t=' + Date.now(), { headers: { 'user-agent': 'trend-24-publisher' } });
+    const r = await fetch(RAW + '/' + name + '?t=' + Date.now(), {
+      headers: { 'user-agent': 'trend-24-publisher' },
+      signal: AbortSignal.timeout(8000),
+    });
     if (!r.ok) return null;
     return await r.json();
-  } catch (e) { return null; }
+  } catch (e) {
+    if (e && (e.name === 'AbortError' || /abort|timeout/i.test(String(e.message || '')))) {
+      console.warn('[net] ' + name + ': عدّى السقف 8000ms — تخطي');
+    }
+    return null;
+  }
 }
 
 // ٢٨ ديسمبر: الإخفاءات بتتكتب في site.json اللي الموقع العام بيقرا منه. أي عملية
