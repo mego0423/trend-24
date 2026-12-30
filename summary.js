@@ -344,6 +344,10 @@ const AVG_TOK_DEFAULT = 1800; // متوسط توكنات الملخص الواح
 let budgetDay = new Date().toISOString().slice(0, 10);
 let groqReq = 0;
 let groqTok = 0;
+// ٣٠ ديسمبر: توزيع ميزانية التوكنز على اليوم — قبل كده ١٧٦ ألف توكن خلصوا في ساعة واحدة
+// بعد ما الميزانية رجعت ٢:٠٠ ص، وباقي اليوم كله على gemini1. السقف اليومي زي ما هو، بس متوزّع.
+let groqHourKey = '';
+let groqTokHour = 0;
 let tokSamples = 0;
 let tokSum = 0;
 
@@ -352,7 +356,20 @@ function budgetReset() {
   if (k !== budgetDay) { budgetDay = k; groqReq = 0; groqTok = 0; tokSamples = 0; tokSum = 0; }
 }
 function groqReqLeft() { budgetReset(); return Math.max(0, Math.floor(GROQ_RPD * BUDGET_MARGIN) - groqReq); }
-function groqTokLeft() { budgetReset(); return Math.max(0, Math.floor(GROQ_TPD * BUDGET_MARGIN) - groqTok); }
+function hoursLeftToday() {
+  const now = new Date();
+  const minsLeft = 24 * 60 - (now.getUTCHours() * 60 + now.getUTCMinutes());
+  return Math.max(1, Math.ceil(minsLeft / 60));
+}
+function groqTokLeft() {
+  budgetReset();
+  const k = new Date().toISOString().slice(0, 13);
+  if (k !== groqHourKey) { groqHourKey = k; groqTokHour = 0; }
+  const dailyLeft = Math.max(0, Math.floor(GROQ_TPD * BUDGET_MARGIN) - groqTok);
+  // سقف الساعة = الباقي مقسوم على الساعات الفاضلة، وبحد أدنى عنصر واحد في الساعة
+  const hourCap = Math.max(avgTokPerItem(), Math.ceil(dailyLeft / hoursLeftToday()));
+  return Math.max(0, Math.min(dailyLeft, hourCap - groqTokHour));
+}
 function avgTokPerItem() { return tokSamples ? Math.round(tokSum / tokSamples) : AVG_TOK_DEFAULT; }
 // كام ملخص لسه نقدر نكتبه على Groq النهاردة: الأقل بين حد الطلبات وحد التوكنات
 function groqItemsLeft() { return Math.min(groqReqLeft(), Math.floor(groqTokLeft() / avgTokPerItem())); }
@@ -391,6 +408,8 @@ function groqBudget() {
     blocked: groqDown(),
     blockedUntil: groqBlockedUntil || 0,
     avgTokens: avgTokPerItem(),
+    tokLeftHour: groqTokLeft(),
+    hoursLeft: hoursLeftToday(),
     model: groqModel || GROQ_MODELS()[0],
     lastError: groqLastError,
     lastErrorAt: groqLastErrAt,
@@ -467,7 +486,7 @@ async function groqOnce(key, model, it, kind) {
   const u = (j && j.usage) || {};
   const tok = Number(u.total_tokens || 0);
   groqReq++;
-  if (tok) { groqTok += tok; tokSamples++; tokSum += tok; }
+  if (tok) { groqTok += tok; groqTokHour += tok; tokSamples++; tokSum += tok; }
   return c;
 }
 function engine(it, kind) {
@@ -769,7 +788,7 @@ async function flush() {
     if (checksDirty && store.ghPutFile) {
       checksDirty = false;
       try {
-        await store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples, badLinkSamples, thinSamples, budget: { day: budgetDay, req: groqReq, tok: groqTok, samples: tokSamples, sum: tokSum } }, null, 1), 'counters');
+        await store.ghPutFile('counters.json', JSON.stringify({ since: countersSince, updatedAt: Date.now(), counts: checks, samples: checkSamples, badLinkSamples, thinSamples, budget: { day: budgetDay, req: groqReq, tok: groqTok, samples: tokSamples, sum: tokSum, hour: groqHourKey, hourTok: groqTokHour } }, null, 1), 'counters');
       } catch (e) { checksDirty = true; console.warn('[check] counters: ' + e.message); }
     }
     for (const day of Array.from(dirty.keys())) {
@@ -1119,6 +1138,8 @@ async function loadCounters() {
       // استهلاك Groq بيترجع مع الـrestart: من غير كده العدّاد بيقول حصة موجودة وهي خلصانة
       groqReq = Number(j.budget.req) || 0;
       groqTok = Number(j.budget.tok) || 0;
+      groqHourKey = String(j.budget.hour || '');
+      groqTokHour = Number(j.budget.hourTok) || 0;
       tokSamples = Number(j.budget.samples) || 0;
       tokSum = Number(j.budget.sum) || 0;
       console.log('[budget] Groq restored: ' + groqReq + ' req / ' + groqTok + ' tok');
