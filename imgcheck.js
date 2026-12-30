@@ -89,7 +89,9 @@ async function verify(url) {
   if (BAD_URL.test(u)) return { ok: false, reason: 'logo-or-placeholder' };
   // صورة من كاش جوجل مسموحة كبديل، بس بمقاس أكبر: الصغيرة المتقصوصة أسوأ من فاضي
   const thumb = GOOGLE_THUMB.test(u);
-  const ck = level + '|' + u;
+  // ٣٠ ديسمبر (باندويث): المفتاح كان بيبدأ باسم المستوى (strict/loose)، فأي تبديل
+  // للمستوى كان بيلغي الكاش كله ويعيد تنزيل كل الصور — دورة واحدة نزّلت ١١ ميجا كده.
+  const ck = u;
   const hit = cache.get(ck);
   if (hit && Date.now() - hit.at < (hit.ok || hit.soft ? OK_TTL : hit.transient ? TRANSIENT_TTL : BAD_TTL)) return hit;
 
