@@ -298,7 +298,14 @@ async function publish(data, opts) {
   }
   files['archive/index.json'] = JSON.stringify(index);
   files['archive/site.json'] = JSON.stringify(await publicConfigSafe());
-  if (data) files['archive/feed.json'] = JSON.stringify(publishedOnly(data, index));
+  if (data) {
+    const feedJson = JSON.stringify(publishedOnly(data, index));
+    files['archive/feed.json'] = feedJson;
+    // ٣٠ ديسمبر: /feed.json العام كان بيتكتب بس لما build-static يشتغل، فبقى
+    // متجمّد عند ٢٨ ديسمبر (updatedAt 2026-12-28T09:31:49Z) بينما أرشيف الأيام
+    // بيتحدّث كل ٣٠ دقيقة. بقى بيتكتب مع نفس النشر، من نفس اليوم المنشور.
+    files['public/feed.json'] = feedJson;
+  }
 
   const changed = Object.keys(files).filter((p) => existing.get(p) !== blobSha(files[p]));
   if (!changed.length) return { skipped: 'no change', srcDay, editorialDays: edDays.length, head: head.sha };
