@@ -11,7 +11,7 @@ const engine = require('./engine');
 
 const PORT = process.env.PORT || 3000;
 // ٣٠ ديسمبر: الدورة بقت ٣٠ دقيقة بدل ١٠ — نص الباندويث بيروح في تكرار جلب نفس المصادر
-const REFRESH_MIN = Number(process.env.REFRESH_MINUTES || 30);
+const REFRESH_MIN = Number(process.env.REFRESH_MINUTES || 60);
 const state = { data: null, at: 0, error: null, refreshing: false };
 const imgcheck = require('./imgcheck');
 const metrics = require('./metrics');
@@ -534,7 +534,9 @@ feedRestore().catch(() => {});
 // ٣٠ ديسمبر: حلقة الجمع ماتت صامتة من ٢٩ ديسمبر ١٢:٠٢ لـ٣٠ ديسمبر ٣:٥٧ (١٥ ساعة و٥١ دقيقة)
 // من غير أي حدث فشل في المنصة: العملية عايشة ومؤقت النشر شغال، بس مفيش دورة جمع بتخلص.
 // الحرس ده بيراقب آخر دورة نجحت، ولو عدّى ٢٥ دقيقة بلا دورة بيخرج بنفسه عشان المنصة تقومه.
-const REFRESH_WATCHDOG_MS = Math.max(10, Number(process.env.REFRESH_WATCHDOG_MIN || 25)) * 60 * 1000;
+// الحرس لازم يبقى أطول من الدورة بكتير: الدورة بقت ٦٠ دقيقة، فحد ٢٥ دقيقة كان هيقوم
+// العملية كل ساعة من غير أي عطل.
+const REFRESH_WATCHDOG_MS = Math.max(10, Number(process.env.REFRESH_WATCHDOG_MIN || 0) || Math.max(150, REFRESH_MIN * 2 + 30)) * 60 * 1000;
 // ٣٠ ديسمبر (تاني): الحرس الأول ما نفعش. السبب إن runCycle كان بيرجع فورًا من غير أي شغل
 // لو الدورة اللي قبله لسه معلّقة (state.refreshing=true)، والرجوع الفوري ده كان بيتحسب
 // "دورة ناجحة" فيصفّر عدّاد الحرس كل ١٠ دقايق — فالحرس عمره ما شاف الفجوة.

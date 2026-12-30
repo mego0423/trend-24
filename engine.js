@@ -46,7 +46,7 @@ async function gateFill(data, need, budgetMs) {
     const BATCH_MS = Math.max(10000, Number(budgetMs) || 240000); // أقصى وقت للجلب في الدورة الواحدة
     // ٣٠ ديسمبر (باندويث): سقف صريح للصور في الدورة الواحدة — قبل كده اللوب كان بيفضل
     // ينزّل لحد ما الوقت يخلص، فوصل ١٠٨ صورة في دورة واحدة.
-    const MAX_ITEMS = Math.max(5, Number(process.env.IMG_FILL_PER_CYCLE || 0) || 20);
+    const MAX_ITEMS = Math.max(2, Number(process.env.IMG_FILL_PER_CYCLE || 0) || 5);
     let taken = 0;
     let got = 0;
     let batch = need;
