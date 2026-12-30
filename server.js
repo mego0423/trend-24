@@ -15,7 +15,14 @@ const PORT = process.env.PORT || 3000;
 // بعده بيرجع لوحده من غير تدخل: الدورة ٣٠ دقيقة، وجلب صور المقالات يرجع تدريجيًا.
 const BW_RESET_AT = Date.UTC(2027, 0, 1, 0, 0, 0);
 function bwSaving() { return Date.now() < BW_RESET_AT; }
-function refreshMin() { return Number(process.env.REFRESH_MINUTES || (bwSaving() ? 120 : 30)); }
+function refreshMin() {
+  // ٣٠ ديسمبر (تالت): REFRESH_MINUTES=10 موجود في بيئة ريندر، وكان بيغلب الكود — فكل
+  // تقليل للدورة (٦٠ و١٢٠ دقيقة) كان بيتلغى والموقع فضل بيدور كل ١٠ دقايق.
+  // القيمة اللي في الكود بقت هي الحد الأدنى؛ المتغير يقدر يطوّل بس، مش يقصّر.
+  const envMin = Number(process.env.REFRESH_MINUTES || 0) || 0;
+  const base = bwSaving() ? 120 : 30;
+  return Math.max(base, envMin);
+}
 const state = { data: null, at: 0, error: null, refreshing: false };
 const imgcheck = require('./imgcheck');
 const metrics = require('./metrics');
