@@ -198,8 +198,13 @@ async function publish(data, opts) {
   let today = todayFile.text;
   const ids = Object.keys(JSON.parse(today));
 
-  const prevIndex = (await rawJson('index.json')) || {};
-  const index = Object.assign({}, prevIndex);
+  // ٣٠ ديسمبر: الفهرص اتكتب مرة بـ٨٠ مفتاح بدل ١٠٥٠٠ لأن قراءة index.json فشلت
+  // ورجعت null، والكود كان بيبني فهرس جديد من يوم النهاردة بس. قراءة فاشلة معناها
+  // منكتبش الفهرس خالص، مش نمسح اللي موجود.
+  const prevIndexRaw = await rawJson('index.json');
+  const indexOk = !!prevIndexRaw && typeof prevIndexRaw === 'object' && Object.keys(prevIndexRaw).length > 0;
+  if (!indexOk) console.warn('[publish] index.json مش مقروء — الفهرس مش هيتكتب الدورة دي (حماية من المسح)');
+  const index = Object.assign({}, indexOk ? prevIndexRaw : {});
   for (const id of ids) index[id] = srcDay;
 
   const head = await api('/repos/' + CODE_REPO + '/commits/' + CODE_BRANCH);
@@ -304,7 +309,7 @@ async function publish(data, opts) {
     } catch (e) { console.warn('[publish] day ' + d + ': ' + e.message); }
     await new Promise((r) => setTimeout(r, 150)); // بالترتيب وبهدوء: raw بتحدد الطلبات الكتير
   }
-  files['archive/index.json'] = JSON.stringify(index);
+  if (indexOk) files['archive/index.json'] = JSON.stringify(index);
   files['archive/site.json'] = JSON.stringify(await publicConfigSafe());
   if (data) {
     const feedJson = JSON.stringify(publishedOnly(data, index));
