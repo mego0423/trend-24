@@ -20,7 +20,9 @@ function refreshMin() {
   // تقليل للدورة (٦٠ و١٢٠ دقيقة) كان بيتلغى والموقع فضل بيدور كل ١٠ دقايق.
   // القيمة اللي في الكود بقت هي الحد الأدنى؛ المتغير يقدر يطوّل بس، مش يقصّر.
   const envMin = Number(process.env.REFRESH_MINUTES || 0) || 0;
-  const base = bwSaving() ? 120 : 30;
+  // ٣٠ ديسمبر ٩:٠٥ م: القياس بعد فيكس ٧:١٦ لسه فوق ٣ ميجا/ساعة (٤.٩٢ → ٤.٩٣ في ١.٩ ساعة)،
+  // فالدورة بقت ٢٤٠ دقيقة لحد ١ يناير ٢ص. بعد كده ترجع ٣٠ لوحدها.
+  const base = bwSaving() ? 240 : 30;
   return Math.max(base, envMin);
 }
 const state = { data: null, at: 0, error: null, refreshing: false };
