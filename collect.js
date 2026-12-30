@@ -72,6 +72,9 @@ async function unwrapGNews(link) {
       gnewsCache.set(s, out);
       return out;
     }
+    // ٣٠ ديسمبر (باندويث — مؤقت لحد ١ يناير): مفيش تنزيل لصفحة جوجل نيوز من هنا.
+    // الفك بقى من الخريطة الدائمة اللي بيبنيها gnews-map؛ اللي مش في الخريطة بيتأجل.
+    if (String(process.env.GNEWS_DIRECT || '0') !== '1') { gnewsCache.set(s, ''); noteWanted(s); return ''; }
     try {
       const res = await fetch(s, {
         redirect: 'follow',
