@@ -11,7 +11,11 @@ const engine = require('./engine');
 
 const PORT = process.env.PORT || 3000;
 // ٣٠ ديسمبر: الدورة بقت ٣٠ دقيقة بدل ١٠ — نص الباندويث بيروح في تكرار جلب نفس المصادر
-const REFRESH_MIN = Number(process.env.REFRESH_MINUTES || 120);
+// ٣٠ ديسمبر: وضع توفير الباندويث مؤقت لحد ١ يناير ٢ص القاهرة (منتصف ليل UTC).
+// بعده بيرجع لوحده من غير تدخل: الدورة ٣٠ دقيقة، وجلب صور المقالات يرجع تدريجيًا.
+const BW_RESET_AT = Date.UTC(2027, 0, 1, 0, 0, 0);
+function bwSaving() { return Date.now() < BW_RESET_AT; }
+function refreshMin() { return Number(process.env.REFRESH_MINUTES || (bwSaving() ? 120 : 30)); }
 const state = { data: null, at: 0, error: null, refreshing: false };
 const imgcheck = require('./imgcheck');
 const metrics = require('./metrics');
@@ -529,7 +533,7 @@ const server = http.createServer(async (req, res) => {
 store.hydrate().then(() => store.ensurePassword());
 metrics.init().catch(() => {});
 server.listen(PORT, () => {
-  console.log('trend-24 on http://localhost:' + PORT + ' (refresh every ' + REFRESH_MIN + ' min)');
+  console.log('trend-24 on http://localhost:' + PORT + ' (refresh every ' + refreshMin() + ' min)');
 });
 // نسخة السايت ماب والfeed بتترجع الأول، قبل أي refresh، عشان أول طلب بعد boot يلاقيها
 smRestore().catch(() => {});
@@ -539,7 +543,7 @@ feedRestore().catch(() => {});
 // الحرس ده بيراقب آخر دورة نجحت، ولو عدّى ٢٥ دقيقة بلا دورة بيخرج بنفسه عشان المنصة تقومه.
 // الحرس لازم يبقى أطول من الدورة بكتير: الدورة بقت ٦٠ دقيقة، فحد ٢٥ دقيقة كان هيقوم
 // العملية كل ساعة من غير أي عطل.
-const REFRESH_WATCHDOG_MS = Math.max(10, Number(process.env.REFRESH_WATCHDOG_MIN || 0) || Math.max(150, REFRESH_MIN * 2 + 30)) * 60 * 1000;
+function watchdogMs() { return Math.max(10, Number(process.env.REFRESH_WATCHDOG_MIN || 0) || Math.max(150, refreshMin() * 2 + 30)) * 60 * 1000; }
 // ٣٠ ديسمبر (تاني): الحرس الأول ما نفعش. السبب إن runCycle كان بيرجع فورًا من غير أي شغل
 // لو الدورة اللي قبله لسه معلّقة (state.refreshing=true)، والرجوع الفوري ده كان بيتحسب
 // "دورة ناجحة" فيصفّر عدّاد الحرس كل ١٠ دقايق — فالحرس عمره ما شاف الفجوة.
@@ -566,7 +570,7 @@ function cycleOnce() {
 function startRefreshWatchdog() {
   setInterval(() => {
     const gap = Date.now() - lastCycleOkAt;
-    if (gap < REFRESH_WATCHDOG_MS) return;
+    if (gap < watchdogMs()) return;
     console.error('[watchdog] مفيش دورة جمع ناجحة من ' + Math.round(gap / 60000) +
       ' دقيقة (آخر نجاح ' + new Date(lastCycleOkAt).toISOString() + ') — إعادة تشغيل العملية');
     process.exit(1);
@@ -576,7 +580,9 @@ function startRefreshWatchdog() {
 engine.warmImageCache()
   .then(() => summary.loadArchive().catch(() => {}))
   .then(() => { startRefreshWatchdog(); return cycleOnce(); })
-  .then(() => setInterval(cycleOnce, Math.max(3, REFRESH_MIN) * 60 * 1000))
+  // ٣٠ ديسمبر: مؤقت بيعيد جدولة نفسه، عشان لما وضع التوفير يخلص ترجع الدورة ٣٠ دقيقة
+  // من غير ريستارت.
+  .then(() => { const tick = () => { cycleOnce().finally(() => setTimeout(tick, Math.max(3, refreshMin()) * 60 * 1000)); }; setTimeout(tick, Math.max(3, refreshMin()) * 60 * 1000); })
   // ٢٨ ديسمبر: مؤقت نشر مستقل كل ٣٠ دقيقة، بره مسار الجمع — عشان بطء الدورة مايوقفش النشر
   .then(() => setInterval(() => engine.publishNow(state, '[timer]'), Math.max(5, Number(process.env.PUBLISH_EVERY_MIN || 30)) * 60 * 1000))
 ;

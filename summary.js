@@ -338,7 +338,8 @@ function groqOn() { return !!process.env.GROQ_API_KEY; }
 const GROQ_RPD = Math.max(1, Number(process.env.GROQ_RPD || 0) || 1000);
 const GROQ_TPD = Math.max(1, Number(process.env.GROQ_TPD || 0) || 200000);
 const BUDGET_MARGIN = 0.95;
-const REFRESH_MIN = Math.max(3, Number(process.env.REFRESH_MINUTES || 0) || 120);
+const BW_RESET_AT = Date.UTC(2027, 0, 1, 0, 0, 0);
+function refreshMinNow() { return Math.max(3, Number(process.env.REFRESH_MINUTES || 0) || (Date.now() < BW_RESET_AT ? 120 : 30)); }
 const AVG_TOK_DEFAULT = 1800; // متوسط توكنات الملخص الواحد قبل ما نقيس الحقيقي
 
 let budgetDay = new Date().toISOString().slice(0, 10);
@@ -392,7 +393,7 @@ function cycleCap() {
   if (!groqOn() || !groqBudgetLeft()) cap = PER_CYCLE_MAX;
   else if (geminiOn() && !geminiDown()) cap = PER_CYCLE_MAX;
   else {
-    const cyclesLeft = Math.max(1, Math.ceil(minutesLeftToday() / REFRESH_MIN));
+    const cyclesLeft = Math.max(1, Math.ceil(minutesLeftToday() / refreshMinNow()));
     cap = Math.max(1, Math.min(PER_CYCLE_MAX, Math.floor(groqItemsLeft() / cyclesLeft)));
   }
   // ٢٤ ديسمبر: لو الدورة الأخيرة ضربت حد، بنصغّر الدورة بدل ما نوقفها.
