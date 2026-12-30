@@ -29,7 +29,9 @@ async function smRestore() {
 }
 function smPersist(xml) {
   try { fs.mkdirSync(store.DIR, { recursive: true }); fs.writeFileSync(SM_FILE, xml); } catch {}
-  if (Date.now() - smPutAt < 10 * 60 * 1000) return;
+  // ٣٠ ديسمبر (باندويث): السايت ماب ١.١ ميجا، وكان بيتكتب على جيت هاب كل ١٠ دقايق
+  // يعني ٦.٦ ميجا في الساعة لوحده. بقى كل ٦ ساعات.
+  if (Date.now() - smPutAt < 6 * 60 * 60 * 1000) return;
   smPutAt = Date.now();
   store.ghPutFile('sitemap-last.xml', xml, 'sitemap ' + new Date().toISOString()).catch(() => {});
 }
@@ -45,7 +47,8 @@ async function feedRestore() {
 }
 function feedPersist(json) {
   try { fs.mkdirSync(store.DIR, { recursive: true }); fs.writeFileSync(FEED_FILE, json); } catch {}
-  if (Date.now() - feedPutAt < 10 * 60 * 1000) return;
+  // نفس الحكاية: feed-last.json ~٣٢٠ كيلو كل ١٠ دقايق = ١.٩ ميجا/ساعة. بقى كل ٣ ساعات.
+  if (Date.now() - feedPutAt < 3 * 60 * 60 * 1000) return;
   feedPutAt = Date.now();
   store.ghPutFile('feed-last.json', json, 'feed ' + new Date().toISOString()).catch(() => {});
 }
