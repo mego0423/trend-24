@@ -22,7 +22,7 @@ function refreshMin() {
   const envMin = Number(process.env.REFRESH_MINUTES || 0) || 0;
   // ٣٠ ديسمبر ٩:٠٥ م: القياس بعد فيكس ٧:١٦ لسه فوق ٣ ميجا/ساعة (٤.٩٢ → ٤.٩٣ في ١.٩ ساعة)،
   // فالدورة بقت ٢٤٠ دقيقة لحد ١ يناير ٢ص. بعد كده ترجع ٣٠ لوحدها.
-  const base = bwSaving() ? 240 : 30;
+  const base = bwSaving() ? 120 : 30;
   return Math.max(base, envMin);
 }
 const state = { data: null, at: 0, error: null, refreshing: false };
@@ -552,7 +552,11 @@ feedRestore().catch(() => {});
 // الحرس ده بيراقب آخر دورة نجحت، ولو عدّى ٢٥ دقيقة بلا دورة بيخرج بنفسه عشان المنصة تقومه.
 // الحرس لازم يبقى أطول من الدورة بكتير: الدورة بقت ٦٠ دقيقة، فحد ٢٥ دقيقة كان هيقوم
 // العملية كل ساعة من غير أي عطل.
-function watchdogMs() { return Math.max(10, Number(process.env.REFRESH_WATCHDOG_MIN || 0) || Math.max(150, refreshMin() * 2 + 30)) * 60 * 1000; }
+// ٣١ ديسمبر: مؤقت الدورة سقط مرتين (مرة ٢٩ ديسمبر لـ١٥ ساعة، ومرة الليلة ٤ ساعات)
+// من غير أي لوج فشل — العملية عايشة والمؤقت النشر شغال، بس مفيش دورة. الحرس القديم كان
+// ٢*الدورة+٣٠ (٤٥٠ دقيقة مع دورة ٢٤٠) فكان بيسمح بفجوة طويلة. بقى **١٨٠ دقيقة ثابتة**:
+// لو مفيش دورة نجحت من ٣ ساعات، بنخرج والمنصة بترجّع العملية (ودورة الإقلاع بتمشي فورًا).
+function watchdogMs() { return Math.max(10, Number(process.env.REFRESH_WATCHDOG_MIN || 0) || 180) * 60 * 1000; }
 // ٣٠ ديسمبر (تاني): الحرس الأول ما نفعش. السبب إن runCycle كان بيرجع فورًا من غير أي شغل
 // لو الدورة اللي قبله لسه معلّقة (state.refreshing=true)، والرجوع الفوري ده كان بيتحسب
 // "دورة ناجحة" فيصفّر عدّاد الحرس كل ١٠ دقايق — فالحرس عمره ما شاف الفجوة.
@@ -561,7 +565,7 @@ const CYCLE_MAX_MS = Math.max(5, Number(process.env.CYCLE_MAX_MIN || 15)) * 60 *
 let lastCycleOkAt = Date.now();
 let cycleRunningSince = 0;
 function cycleOnce() {
-  if (cycleRunningSince) return Promise.resolve({ skipped: 'busy' });
+  if (cycleRunningSince) { console.warn('[cycle] اتخطّت: الدورة اللي قبلها لسه شغالة من ' + Math.round((Date.now() - cycleRunningSince) / 60000) + ' دقيقة'); return Promise.resolve({ skipped: 'busy' }); }
   cycleRunningSince = Date.now();
   let capTimer = null;
   const cap = new Promise((_, reject) => {
