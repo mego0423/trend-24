@@ -237,8 +237,11 @@ function trendRow(it) {
 }
 
 function newsItem(n) {
+  // ٣١ ديسمبر: مفيش صورة = بديل محلي (SVG بلون ونص من العنوان) بدل المربع الفاضي.
+  // مفيش أي تنزيل: الصورة بتتولد في الصفحة نفسها.
+  const thumb = n.image || images.fallbackArt(n.title);
   return `<li class="nrow">
-    ${n.image ? `<img class="thumb" src="${esc(n.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="thumb empty"></span>'}
+    <img class="thumb" src="${esc(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">
     <div class="nbody">
       <a class="nt" href="${n.id && n.art ? '/n/' + n.id : esc(n.url)}"${n.id && n.art ? '' : ' target="_blank" rel="noopener"'}>${esc(n.title)}</a>
       ${(newsHook(n) || firstSentence(n.art)) ? `<p class="nhook">${esc(newsHook(n) || firstSentence(n.art))}</p>` : ''}
