@@ -22,7 +22,7 @@ function refreshMin() {
   const envMin = Number(process.env.REFRESH_MINUTES || 0) || 0;
   // ٣٠ ديسمبر ٩:٠٥ م: القياس بعد فيكس ٧:١٦ لسه فوق ٣ ميجا/ساعة (٤.٩٢ → ٤.٩٣ في ١.٩ ساعة)،
   // فالدورة بقت ٢٤٠ دقيقة لحد ١ يناير ٢ص. بعد كده ترجع ٣٠ لوحدها.
-  const base = bwSaving() ? 120 : 30;
+  const base = bwSaving() ? 240 : 30;
   return Math.max(base, envMin);
 }
 const state = { data: null, at: 0, error: null, refreshing: false };
@@ -556,7 +556,7 @@ feedRestore().catch(() => {});
 // من غير أي لوج فشل — العملية عايشة والمؤقت النشر شغال، بس مفيش دورة. الحرس القديم كان
 // ٢*الدورة+٣٠ (٤٥٠ دقيقة مع دورة ٢٤٠) فكان بيسمح بفجوة طويلة. بقى **١٨٠ دقيقة ثابتة**:
 // لو مفيش دورة نجحت من ٣ ساعات، بنخرج والمنصة بترجّع العملية (ودورة الإقلاع بتمشي فورًا).
-function watchdogMs() { return Math.max(10, Number(process.env.REFRESH_WATCHDOG_MIN || 0) || 180) * 60 * 1000; }
+function watchdogMs() { return Math.max(10, Number(process.env.REFRESH_WATCHDOG_MIN || 0) || 300) * 60 * 1000; }
 // ٣٠ ديسمبر (تاني): الحرس الأول ما نفعش. السبب إن runCycle كان بيرجع فورًا من غير أي شغل
 // لو الدورة اللي قبله لسه معلّقة (state.refreshing=true)، والرجوع الفوري ده كان بيتحسب
 // "دورة ناجحة" فيصفّر عدّاد الحرس كل ١٠ دقايق — فالحرس عمره ما شاف الفجوة.
