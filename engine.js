@@ -48,10 +48,15 @@ async function gateFill(data, need, budgetMs) {
     // ينزّل لحد ما الوقت يخلص، فوصل ١٠٨ صورة في دورة واحدة.
     const BW_RESET_AT = Date.UTC(2027, 0, 1, 0, 0, 0);
     const bwSaving = Date.now() < BW_RESET_AT;
-    const MAX_ITEMS = Math.max(1, Number(process.env.IMG_FILL_PER_CYCLE || 0) || (bwSaving ? 2 : 5));
+    const MAX_ITEMS = Math.max(1, Number(process.env.IMG_FILL_PER_CYCLE || 0) || (bwSaving ? 10 : 5));
+    // ٣١ ديسمبر ٣:٣٣ص (قرار أحمد): رجعنا بوابة الصورة، وبنسيب الصور تتجاب بدل ما نحبس الأخبار.
+    // ١٠ صور بالكتير في الدورة (~١–٢ ميجا)، وبدورة ٢٤٠ دقيقة يبقى الاستهلاك ضئيل.
+    // الأولوية للعناصر اللي عندها تفسير (وصلت بوابة النشر) — الباقي يستنى الدورة الجاية.
+    const withArt = (need || []).filter((it) => it && it.art && String(it.art).trim());
+    if (withArt.length) need = withArt;
     // ٣٠ ديسمبر (باندويث — مؤقت لحد ١ يناير): مفيش أي طلب على صفحة مقال عشان og:image.
     // بنستخدم بس الصورة اللي جاية جوه الفيد نفسه، والعنصر اللي مالوش صورة في الفيد يفضل من غيرها.
-    if (String(process.env.IMG_FEED_ONLY || (bwSaving ? '1' : '0')) !== '0') {
+    if (String(process.env.IMG_FEED_ONLY || '0') !== '0') {
       const gotFeed = await images.feedFallback((need || []).slice(0, MAX_ITEMS));
       if (gotFeed) console.log('[gate] صور من الفيد: ' + gotFeed + ' | باقي: ' + Math.max(0, need.length - gotFeed));
       imgcheck.countHeld(data);
@@ -64,7 +69,7 @@ async function gateFill(data, need, budgetMs) {
       const take = batch.slice(0, Math.min(20, MAX_ITEMS - taken));
       batch = batch.slice(take.length);
       taken += take.length;
-      got += await images.fill(take, { limit: 20, concurrency: 3, space: 400 });
+      got += await images.fill(take, { limit: Math.min(20, MAX_ITEMS), concurrency: 3, space: 400 });
       for (const it of take) {
         if (!it.image) continue;
         const v = await imgcheck.verify(it.image);
