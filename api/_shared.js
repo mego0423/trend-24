@@ -4,12 +4,22 @@ const RAW = String(process.env.ARCHIVE_BASE || 'https://raw.githubusercontent.co
 const SITE = String(process.env.SITE_URL || 'https://trend24news.vercel.app').replace(/\/+$/, '');
 
 const cache = new Map();
-async function getJson(name, ttlMs, bust) {
+// ١ يناير ٢٠٢٧: القوايم اللي بتتغير من برّه الريبو (زي hidden.json) لازم تتقرا طازة.
+// قبل كده الكاش كان ٦٠ ثانية، ولو الطلب فشل كان بيرجّع النسخة القديمة ويفضل
+// يرجّعها، فإخفاء جديد قعد ٣٧ دقيقة مش شغال (0ruwevi و0z1p4y3 فضلوا ٢٠٠).
+// بقى: عمر الكاش بيتحدد لكل ملف، وكسر كاش جيت هب كل ١٠ ثواني لـhidden.json،
+// وطلب no-cache عشان شبكة جيت هب (Fastly) ترجع تسأل الأصل بدل ما تخدم نسخة قديمة.
+async function getJson(name, ttlMs, bust, bustMs) {
   const hit = cache.get(name);
   if (hit && Date.now() - hit.at < (ttlMs || 120000)) return hit.v;
   try {
-    const q = bust ? '?v=' + Math.floor(Date.now() / 30000) : '';
-    const r = await fetch(RAW + '/' + name + q, { headers: { 'user-agent': 'trend-24' } });
+    const q = bust ? '?v=' + Math.floor(Date.now() / (bustMs || 30000)) : '';
+    const headers = { 'user-agent': 'trend-24' };
+    if (bust) {
+      headers['cache-control'] = 'no-cache';
+      headers.pragma = 'no-cache';
+    }
+    const r = await fetch(RAW + '/' + name + q, { headers, signal: AbortSignal.timeout(8000) });
     if (!r.ok) return hit ? hit.v : null;
     const v = await r.json();
     cache.set(name, { at: Date.now(), v });
@@ -25,7 +35,8 @@ async function getJson(name, ttlMs, bust) {
 // اتقاس: ٢٩٢٨ صفحة رجعت ظاهرة بعد ٢٨ دقيقة من إخفائها. القايمة دي محدش بيكتبها
 // غير اللي بيخفي، وبتتقرا هنا جنب site.json، فالإخفاء بيفضل شغال مهما الناشر عمل.
 async function fileHides() {
-  const v = await getJson('hidden.json', 60000, true);
+  // ١٠ ثواني كاش و١٠ ثواني كسر كاش: الإخفاء الجديد لازم يبان في حدود دقيقة.
+  const v = await getJson('hidden.json', 10000, true, 10000);
   if (Array.isArray(v)) return v;
   if (v && Array.isArray(v.pages)) return v.pages;
   return [];
