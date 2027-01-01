@@ -97,6 +97,86 @@ function filterHidden(data, cfg) {
   return out;
 }
 
+// ١ يناير ٢٠٢٧: تصحيح المحرر بيعيش في editorial.json (جذر الريبو)، والنص ده هو
+// اللي بيتعرض للقارئ، لكن snapshot ملف اليوم ممكن يفضل فيه النص القديم لحد ما
+// الناشر يعيد نشر اليوم. كل حتة بتقرر تظهر الصفحة ولا لأ (صفحة المقال، السايت
+// ماب، الرئيسية، الفيد) لازم تقيّم النص المعروض نفسه مش الـsnapshot.
+const ROOT = RAW.replace(/\/archive$/, '');
+async function rootJson(name, ttlMs) {
+  const key = 'root:' + name;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < (ttlMs || 30000)) return hit.v;
+  try {
+    const r = await fetch(ROOT + '/' + name + '?v=' + Math.floor(Date.now() / 30000), {
+      headers: { 'user-agent': 'trend-24', 'cache-control': 'no-cache', pragma: 'no-cache' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) return hit ? hit.v : null;
+    const v = await r.json();
+    cache.set(key, { at: Date.now(), v });
+    return v;
+  } catch (e) {
+    return hit ? hit.v : null;
+  }
+}
+
+// كاش ٣٠ ثانية زي باقي القوايم
+async function editorialMap() {
+  const m = await rootJson('editorial.json', 30000);
+  return (m && typeof m === 'object') ? m : {};
+}
+
+function withEditorial(rec, ed, id) {
+  if (!rec) return rec;
+  const t = ed && typeof ed[id] === 'string' && ed[id].trim() ? ed[id] : null;
+  return t ? Object.assign({}, rec, { x: t }) : rec;
+}
+
+// النص المعروض للقارئ: تصحيح المحرر لو موجود، وإلا الـsnapshot
+async function shownArt(id, rec) {
+  if (!rec) return '';
+  const ed = await editorialMap();
+  const t = ed[id];
+  return (typeof t === 'string' && t.trim()) ? t : rec.x;
+}
+
+// بوابة الظهور على النص المعروض (نفس قاعدة الحجب، النص بس اللي بيتغير)
+async function visibleShown(rec, cfg, id) {
+  const ed = await editorialMap();
+  return visibleRec(withEditorial(rec, ed, id), cfg, id);
+}
+
+// كارت لازم يفتح صفحة شغالة: بنقيّم نفس بوابة الظهور على النص المعروض.
+// الكارت اللي مش لاقيين له سجل في الأرشيف بنسيبه زي ما كان (ممكن يكون لسه
+// ما اتنشرش، والمحرك الحى بيرد عليه).
+async function filterCards(data, cfg) {
+  if (!data || typeof data !== 'object') return data;
+  const ed = await editorialMap();
+  const map = await getJson('index.json', 300000);
+  const dayCache = {};
+  const hid = hiddenSet(cfg);
+  const keepCard = async (it) => {
+    if (!it || it.id == null) return true;
+    const id = String(it.id);
+    if (hid.has(id)) return false;
+    const day = map && map[id];
+    if (!day) return true;
+    if (!(day in dayCache)) dayCache[day] = await getJson(day + '.json', 300000, true);
+    const recs = dayCache[day];
+    if (!recs || !recs[id]) return true;
+    return visibleRec(withEditorial(recs[id], ed, id), cfg, id);
+  };
+  const out = {};
+  for (const k of Object.keys(data)) {
+    const v = data[k];
+    if (!Array.isArray(v)) { out[k] = v; continue; }
+    const keep = [];
+    for (const it of v) { if (await keepCard(it)) keep.push(it); }
+    out[k] = keep;
+  }
+  return out;
+}
+
 function send(res, code, body, type, cache) {
   res.statusCode = code;
   res.setHeader('content-type', type || 'text/html; charset=utf-8');
@@ -104,4 +184,4 @@ function send(res, code, body, type, cache) {
   res.end(body);
 }
 
-module.exports = { RAW, SITE, getJson, siteConfig, send, visibleRec, hiddenSet, filterHidden };
+module.exports = { RAW, SITE, getJson, siteConfig, send, visibleRec, hiddenSet, filterHidden, filterCards, editorialMap, withEditorial, shownArt, visibleShown };
