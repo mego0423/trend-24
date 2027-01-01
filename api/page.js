@@ -3,8 +3,7 @@
 process.env.DATA_DIR = process.env.DATA_DIR || '/tmp/data';
 
 const { renderArticle, renderArticleMissing } = require('../render');
-const { siteConfig, visibleRec: visible } = require('./_shared');
-
+const { siteConfig, visibleRec: visible, hiddenSet } = require('./_shared');
 
 const RAW = String(process.env.ARCHIVE_BASE || 'https://raw.githubusercontent.com/mego0423/trend-24/main/archive').replace(/\/+$/, '');
 let idxCache = { at: 0, map: null };
@@ -27,9 +26,12 @@ async function index() {
 // (الكارت من الدورة الحية، والصفحة من الأرشيف المنشور)، فالقارئ كان بيدوس
 // ويلاقى ٤٠٤. بدل الـ٤٠٤، بنجيب نفس الصفحة من المحرك الحى على Render
 // ونرجّعها. لو ريندر نفسها مش لاقياها، بنرجّع صفحة «الخبر مش موجود» زى ما كانت.
+// ١ يناير: الصفحة المخفية مش بتروح لريندر خالص — كان باب خلفي بيخلى الإخفاء
+// ما ينفعش على أي id مش موجود في الفهرس، لأن ريندر بيرجع ٢٠٠ ويتمسح الفحص.
 const LIVE = String(process.env.LIVE_BASE || 'https://trend-24.onrender.com').replace(/\/+$/, '');
 
 async function liveFallback(id, send, cfg) {
+  if (hiddenSet(cfg).has(String(id))) return send(404, renderArticleMissing(cfg), 'public, s-maxage=300, stale-while-revalidate=600');
   try {
     const r = await fetch(LIVE + '/n/' + encodeURIComponent(id), {
       headers: { 'user-agent': 'trend-24-vercel-fallback', accept: 'text/html' },
@@ -74,13 +76,16 @@ module.exports = async function handler(req, res) {
     res.end(body);
   };
   if (!/^[a-z0-9]{5,10}$/.test(id)) return send(404, renderArticleMissing(cfg), 'no-store');
+  // ١ يناير: الإخفاء بيتفحص الأول وقبل أي قراءة، عشان الصفحة المخفية تبقى ٤٠٤
+  // مهما كان مصدر المحتوى (أرشيف، ملف يوم، أو ريندر).
+  if (hiddenSet(cfg).has(String(id))) return send(404, renderArticleMissing(cfg), 'public, s-maxage=300, stale-while-revalidate=600');
   const map = await index();
   const day = map[id];
   const recs = day ? await getJson(RAW + '/' + day + '.json', true) : null; // كسر كاش raw على ملف اليوم كمان
   let rec = recs && recs[id];
   if (!rec || !rec.x) rec = await findInRecentDays(id);
   if (!rec || !rec.x) return liveFallback(id, send, cfg);
-  if (!visible(rec, cfg, id)) return send(404, renderArticleMissing(cfg), 'public, s-maxage=60');
+  if (!visible(rec, cfg, id)) return send(404, renderArticleMissing(cfg), 'public, s-maxage=300, stale-while-revalidate=600');
   const it = { id, title: rec.t, url: rec.u, source: rec.s, image: rec.i, publishedAt: rec.p, section: rec.sec, art: rec.x };
   return send(200, renderArticle(it, cfg), 'public, s-maxage=120, stale-while-revalidate=600');
 };
