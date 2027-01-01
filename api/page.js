@@ -3,12 +3,10 @@
 process.env.DATA_DIR = process.env.DATA_DIR || '/tmp/data';
 
 const { renderArticle, renderArticleMissing } = require('../render');
-const { siteConfig, visibleRec: visible, hiddenSet } = require('./_shared');
+const { siteConfig, visibleRec: visible, hiddenSet, shownArt } = require('./_shared');
 
 const RAW = String(process.env.ARCHIVE_BASE || 'https://raw.githubusercontent.com/mego0423/trend-24/main/archive').replace(/\/+$/, '');
-const ROOT = RAW.replace(/\/archive$/, '');
 let idxCache = { at: 0, map: null };
-let edCache = { at: 0, map: null };
 
 async function getJson(url, bust) {
   const u = bust ? url + (url.includes('?') ? '&' : '?') + 'v=' + Math.floor(Date.now() / 30000) : url;
@@ -22,20 +20,6 @@ async function index() {
   const m = await getJson(RAW + '/index.json', true);
   if (m) idxCache = { at: Date.now(), map: m };
   return m || idxCache.map || {};
-}
-
-// ١ يناير ٢٠٢٧: تصحيح المحرر بيعيش في editorial.json، والنص ده هو اللي بيتعرض
-// للقارئ، لكن snapshot ملف اليوم ممكن يفضل فيه النص القديم لحد ما الناشر يعيد
-// نشر اليوم. الفلتر كان بيقرأ الـsnapshot (rec.x) بس، فصفحة اتصلح نصها كانت
-// تفضل ٤٠٤ (0a32mdk). بقى بيقيّم النص المعروض نفسه: editorial.json لو موجود،
-// وإلا الـsnapshot. قاعدة الحجب نفسها ما اتغيرتش.
-async function editorial() {
-  if (edCache.map && Date.now() - edCache.at < 30000) return edCache.map;
-  try {
-    const m = await getJson(ROOT + '/editorial.json', true);
-    if (m && typeof m === 'object') edCache = { at: Date.now(), map: m };
-  } catch (e) { /* الشبكة وقعت: بنكمل بالـsnapshot */ }
-  return edCache.map || {};
 }
 
 // ٢٥ ديسمبر: الفيد بيظهر الكارت قبل ما الصفحة توصل للأرشيف بحوالى ١٠ دقايق
@@ -102,8 +86,7 @@ module.exports = async function handler(req, res) {
   if (!rec || !rec.x) rec = await findInRecentDays(id);
   if (!rec || !rec.x) return liveFallback(id, send, cfg);
   // النص المعروض: تصحيح المحرر لو موجود، وإلا الـsnapshot.
-  const ed = await editorial();
-  const art = (typeof ed[id] === 'string' && ed[id].trim()) ? ed[id] : rec.x;
+  const art = await shownArt(id, rec);
   if (!visible(Object.assign({}, rec, { x: art }), cfg, id)) return send(404, renderArticleMissing(cfg), 'public, s-maxage=300, stale-while-revalidate=600');
   const it = { id, title: rec.t, url: rec.u, source: rec.s, image: rec.i, publishedAt: rec.p, section: rec.sec, art };
   return send(200, renderArticle(it, cfg), 'public, s-maxage=120, stale-while-revalidate=600');
