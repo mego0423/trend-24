@@ -1,7 +1,7 @@
 'use strict';
 // السايت ماب من الفهرس المنشور
 process.env.DATA_DIR = process.env.DATA_DIR || '/tmp/data';
-const { SITE, getJson, siteConfig, send, visibleRec } = require('./_shared');
+const { SITE, getJson, siteConfig, send, visibleRec, editorialMap, withEditorial } = require('./_shared');
 
 // ١ يناير ٢٠٢٧: السايت ماب كان بيرجع صفحة واحدة بس (الرئيسية) لما ملفات الأيام
 // تفشل في التحميل — raw بتحدد الطلبات الكتير، وPromise.all كان بيرمي كل اليوم
@@ -20,6 +20,9 @@ async function loadDay(day) {
 module.exports = async function handler(req, res) {
   const map = await getJson('index.json', 300000);
   const cfg = await siteConfig();
+  // ١ يناير: النص المعروض (بعد تصحيح المحرر في editorial.json) هو اللي بيتقيّم،
+  // مش snapshot اليوم — نفس اللي صفحة المقال بقت بتعمله.
+  const ed = await editorialMap();
   if (!map) return send(res, 503, 'unavailable', 'text/plain; charset=utf-8', 'no-store');
   const days = {};
   for (const id of Object.keys(map)) (days[map[id]] = days[map[id]] || []).push(id);
@@ -49,7 +52,7 @@ module.exports = async function handler(req, res) {
     const recs = dayRecs[day];
     if (!recs) continue;
     for (const id of days[day]) {
-      if (!visibleRec(recs[id], cfg, id)) continue;
+      if (!visibleRec(withEditorial(recs[id], ed, id), cfg, id)) continue;
       out.push('  <url><loc>' + SITE + '/n/' + id + '</loc><lastmod>' + day + '</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>');
     }
   }
