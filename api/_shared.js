@@ -19,24 +19,50 @@ async function getJson(name, ttlMs, bust) {
   }
 }
 
+// ١ يناير ٢٠٢٧: الإخفاءات بقى ليها ملف مستقل archive/hidden.json.
+// السبب: ناشر الأرشيف (publisher.js) بيكتب archive/site.json من إعدادات السيرفر
+// كل دورة، فأي إخفاء اتعمل من برّه (تعديل في الريبو) كان بيتمسح في أول نشر —
+// اتقاس: ٢٩٢٨ صفحة رجعت ظاهرة بعد ٢٨ دقيقة من إخفائها. القايمة دي محدش بيكتبها
+// غير اللي بيخفي، وبتتقرا هنا جنب site.json، فالإخفاء بيفضل شغال مهما الناشر عمل.
+async function fileHides() {
+  const v = await getJson('hidden.json', 60000, true);
+  if (Array.isArray(v)) return v;
+  if (v && Array.isArray(v.pages)) return v.pages;
+  return [];
+}
+
+function hiddenSet(cfg) {
+  if (cfg && cfg.__hiddenSet) return cfg.__hiddenSet;
+  const s = new Set();
+  for (const id of ((cfg && cfg.hiddenPages) || [])) s.add(String(id));
+  if (cfg) cfg.__hiddenSet = s;
+  return s;
+}
+
 // إعدادات الموقع المنشورة (التصميم والأقسام والصفحات المخفية) — من غير أي باسورد
 async function siteConfig() {
   const store = require('../store');
-  const base = store.load();
-  const pub = await getJson('site.json', 30000, true);
-  if (!pub) return base;
-  return Object.assign({}, base, {
-    design: Object.assign({}, base.design, pub.design || {}),
-    sections: Object.assign({}, base.sections, pub.sections || {}),
-    hiddenPages: Array.isArray(pub.hiddenPages) ? pub.hiddenPages : base.hiddenPages,
-    hiddenItems: Array.isArray(pub.hiddenItems) ? pub.hiddenItems : base.hiddenItems,
-  });
+  const base = store.load() || {};
+  const [pub, extra] = await Promise.all([getJson('site.json', 30000, true), fileHides()]);
+  const cfg = Object.assign({}, base);
+  if (pub) {
+    cfg.design = Object.assign({}, base.design, pub.design || {});
+    cfg.sections = Object.assign({}, base.sections, pub.sections || {});
+    cfg.hiddenPages = Array.isArray(pub.hiddenPages) ? pub.hiddenPages : base.hiddenPages;
+    cfg.hiddenItems = Array.isArray(pub.hiddenItems) ? pub.hiddenItems : base.hiddenItems;
+  }
+  if (extra.length) {
+    const set = new Set(((cfg.hiddenPages) || []).map(String));
+    for (const id of extra) set.add(String(id));
+    cfg.hiddenPages = Array.from(set);
+  }
+  return cfg;
 }
 
 function visibleRec(rec, cfg, id) {
   if (!rec) return false;
   if (rec.alt) return false;
-  if (((cfg && cfg.hiddenPages) || []).includes(id)) return false;
+  if (hiddenSet(cfg).has(String(id))) return false;
   const kind = rec.sec === 'games' ? 'gamenews' : rec.sec === 'worldnews' ? 'worldnews' : rec.sec === 'social' ? 'social' : rec.sec === 'facebook' ? 'facebook' : 'news';
   if (((cfg && cfg.hiddenItems) || []).includes(kind + '|' + String(rec.t || '').trim())) return false;
   if (((cfg && cfg.blockedSources) || []).includes(rec.s)) return false;
@@ -46,6 +72,20 @@ function visibleRec(rec, cfg, id) {
   return true;
 }
 
+// الفيد والرئيسية مايعرضوش كارت لصفحة مخفية: الكارت بيفتح ٤٠٤ للقارئ.
+function filterHidden(data, cfg) {
+  if (!data || typeof data !== 'object') return data;
+  const hid = hiddenSet(cfg);
+  if (!hid.size) return data;
+  const out = {};
+  for (const k of Object.keys(data)) {
+    const v = data[k];
+    if (!Array.isArray(v)) { out[k] = v; continue; }
+    out[k] = v.filter((it) => !(it && it.id != null && hid.has(String(it.id))));
+  }
+  return out;
+}
+
 function send(res, code, body, type, cache) {
   res.statusCode = code;
   res.setHeader('content-type', type || 'text/html; charset=utf-8');
@@ -53,4 +93,4 @@ function send(res, code, body, type, cache) {
   res.end(body);
 }
 
-module.exports = { RAW, SITE, getJson, siteConfig, send, visibleRec };
+module.exports = { RAW, SITE, getJson, siteConfig, send, visibleRec, hiddenSet, filterHidden };
