@@ -1089,7 +1089,11 @@ function citedName(text, name) {
 function otherOutletNamed(text, it) {
   const tl = normName(text);
   const anchor = normName((it && it.source) || '');
-  const list = new Set([...knownOutlets()]);
+  // ١ يناير (قرار المرجع): القائمة صريحة ومكتوبة في الكود (BASE_OUTLETS)، مش أي اسم
+  // علم. قبل كده كنا بنضم كل مصدر ظاهر في الأرشيف، فمصادر مش منافذ (OpenAI، Roblox،
+  // أسماء شركات/مواضيع) كانت بتحجز التصحيحات — اتقاس على 0a32mdk: «names-other-outlet»
+  // والاسم المقبوض عليه Roblox نفسه، والتصحيح قعد ٣٦٤ دقيقة من غير ما ينشر.
+  const list = new Set(BASE_OUTLETS.filter(isRealOutlet));
   for (const n of ((it && it.news) || [])) if (n && n.source && isRealOutlet(n.source)) list.add(String(n.source).trim());
   for (const name of list) {
     const n = normName(String(name));
